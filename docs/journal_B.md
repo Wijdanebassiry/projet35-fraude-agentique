@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 23/11/2026. Exécutions réalisées le 22/11/2026.
+Dernière mise à jour : 23/11/2026. Exécutions réalisées les 22 et 23/11/2026.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -10,7 +10,7 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 |---|---|
 | Système | Windows (PowerShell) |
 | Python utilisé pour les scripts | 3.14.0 (installation globale, paquets en mode utilisateur) |
-| Bibliothèques | pandas 3.0.0, numpy 2.4.0, scipy 1.17.0, scikit-learn 1.8.0, pyarrow 26.0.1, lightgbm 4.7.0 |
+| Bibliothèques | pandas 3.0.0, numpy 2.4.0, scipy 1.17.0, scikit-learn 1.8.0, pyarrow 26.0.1, lightgbm 4.7.0, igraph (script 50 uniquement) |
 | Environnement virtuel `.venv-b` | Python 3.12.7, non utilisé pour ces exécutions |
 | Données | `data/paysim_split.parquet` (2 770 409 lignes, 126 171 146 octets) et `data/behavior_scores.parquet`, fournis par le membre A |
 
@@ -21,7 +21,7 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 - **Ordre de référence** (`step`, `transaction_id`) : pour une transaction t, seules les lignes strictement avant t sont utilisées, y compris à l'intérieur d'un même step.
 - **Labels avec retard de 24 steps** pour les features `dest_known_fraud_*`.
 - **score_graphe** : LightGBM sur les features de graphe ; sur le train, out-of-fold par 5 blocs contigus de 100 steps (une même rafale de fraude ne se retrouve pas à la fois dans l'entraînement et dans la partie prédite) ; sur val et test, modèle entraîné sur tout le train.
-- **PageRank, Louvain et instantanés de graphe non calculés** : voir section 6.
+- **PageRank et communautés (Louvain) non ajoutés aux features** : redondants avec le degré entrant, voir section 6 (mesuré).
 
 ## 3. Vérifications effectuées
 
@@ -30,8 +30,9 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Contrôle anti-fuite intégré au script 10 (recalcul brut de 150 lignes tirées au hasard) | OK |
 | Script 40 : nombre de lignes, `transaction_id` unique, mêmes identifiants que `paysim_split.parquet`, `score_graphe` sans valeur manquante et entre 0 et 1, aucune colonne `isFraud` | Livrable conforme |
 | Total des tranches de steps = 2 770 409 transactions et 8 213 fraudes | OK |
+| Script 50 : structure du graphe complet (composantes, PageRank, Louvain) | Voir section 6 |
 
-Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`.
+Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`.
 
 ## 4. Résultats
 
@@ -88,14 +89,31 @@ Hypothèse à vérifier : le saut vient d'un artefact de la simulation, comparab
 - [x] Les features de comptage seules donnent un signal faible (PR-AUC test ≈ 1,8 fois le taux de fraude).
 - [x] Les soldes du destinataire donnent un signal très fort (à traiter en ablation « avec / sans »).
 - [x] Dérive : le volume légitime s'effondre après le step 400.
+- [x] Le graphe est un ensemble d'étoiles : PageRank équivaut au degré entrant et Louvain redonne les composantes connexes (section 6).
 
-## 6. Pourquoi PageRank et Louvain n'ont pas été calculés
+## 6. Pourquoi PageRank et communautés n'ont pas été ajoutés aux features
 
-Presque tous les émetteurs n'ont qu'une transaction (1 776 comptes émetteurs sur 2,77 millions en ont plus d'une, d'après le membre A), et les destinataires de fraude sont presque toujours distincts : le graphe est quasiment un ensemble d'étoiles indépendantes. PageRank et les communautés de Louvain y reproduiraient très probablement le degré entrant, déjà couvert par les features de comptage. Ce point est une hypothèse raisonnée, non vérifiée par un calcul de composantes connexes. À revoir si le projet passe à un jeu de données doté d'une vraie structure (IEEE-CIS).
+Le membre A avait cité PageRank et la communauté parmi les features possibles. Le script 50 (`scripts/50_structure_graphe.py`) mesure la structure du graphe complet de PaySim (transactions TRANSFER et CASH_OUT) :
+
+| Mesure | Résultat |
+|---|---|
+| Graphe | 3 277 509 noeuds et 2 770 409 arêtes |
+| Composantes connexes (faibles) | 507 100 ; la plus grande compte 90 noeuds (pas de composante géante) |
+| Répartition | 127 990 composantes de taille 2, 79 088 de taille 3, 300 022 de taille 4 ou plus |
+| Corrélation de Spearman PageRank / degré entrant (destinataires) | 1,000 |
+| Communautés Louvain | 507 100 : exactement les composantes connexes (taille médiane 4, maximum 90) |
+| Corrélation de Spearman taille de communauté / degré entrant (destinataires) | 0,995 |
+
+Interprétation : le graphe est un ensemble d'étoiles indépendantes (presque tous les émetteurs n'ont qu'une transaction ; les destinataires de fraude sont presque toujours distincts). PageRank n'y est qu'un reclassement du degré entrant, et la communauté de Louvain n'est que la taille de l'étoile. Les ajouter n'apporterait aucune information par rapport aux features de comptage déjà livrées.
+
+Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur. Il décrit la structure du jeu de données, mais ne doit jamais servir à fabriquer des features (fuite). Pour une feature de graphe valide, il faudrait des instantanés calculés avec les seules arêtes passées (toutes les 24 steps).
+
+À revoir si le projet passe à un jeu de données doté d'une vraie structure (IEEE-CIS : cartes, emails, appareils partagés).
 
 ## 7. Limites et hypothèses à écrire dans le rapport
 
-- Sur PaySim, le graphe est très peu structuré : résultat négatif à présenter comme tel.
+- Sur PaySim, le graphe est très peu structuré : résultat négatif à présenter comme tel (section 6).
+- Les « features de graphe » livrées sont des comptages sur le graphe temporel implicite (pandas, numpy). Elles ne reposent ni sur Neo4j ni sur NetworkX. PageRank et communautés sont absents du livrable, par choix argumenté.
 - Les labels « connus avec retard » de val et test proviennent d'autres lignes de val et test (cohérent avec le contrat, mais c'est une hypothèse de rétroaction des labels).
 - Le taux de fraude change fortement entre train, val et test : comparer les métriques à la prévalence.
 - Les features `dest_age_steps` et `dest_gap_last_in` sont corrélées au temps, donc à la dérive.
@@ -106,18 +124,39 @@ Presque tous les émetteurs n'ont qu'une transaction (1 776 comptes émetteurs s
 
 - [ ] Qui traite les soldes du destinataire (`oldbalanceDest`, `newbalanceDest`) ? Le contrat attribue les « soldes » au membre A sans préciser émetteur ou destinataire.
 - [ ] Passage à l'option hybride avec IEEE-CIS pour disposer d'un vrai graphe (cartes, emails, appareils partagés) ?
+- [ ] Le membre A accepte-t-il l'absence de PageRank et de communauté dans le livrable (section 6) ?
 - [ ] Les fichiers `data/*.parquet` semblent suivis par Git dans le dépôt : les retirer du suivi (`git rm --cached`) et les échanger hors GitHub.
+- [ ] Interface entre l'évaluateur (A) et l'arbitre (B) : colonnes du fichier de risque calibré et bornes de la zone grise (voir section 9).
 
 ## 9. À faire
 
-- [ ] Compléter le `.gitignore` (fait : `.venv-b/`, `.env`, `data/*.parquet`, etc.) et vérifier avec `git check-ignore -v`.
-- [ ] Créer la branche `membre-b`, ajouter uniquement les fichiers listés (jamais `git add .`), contrôler `git status`, commit et push.
-- [ ] Ouvrir la pull request vers la branche principale.
-- [ ] Envoyer le message au membre A avec les résultats et les questions ci-dessus.
+### Livraison de la partie graphe
+- [x] Compléter le `.gitignore` (`.venv-b/`, `.env`, `data/*.parquet`, etc.) et vérifier avec `git check-ignore -v`.
+- [x] Branche `membre-b` : fichiers ajoutés explicitement (jamais `git add .`), commit et push.
+- [ ] Ajouter `scripts/50_structure_graphe.py`, `docs/logs/sortie_50.txt`, ce journal, le README et `requirements.txt` (ligne `igraph`) dans un nouveau commit, puis push.
+- [ ] Ouvrir la pull request vers la branche principale et la faire relire.
+- [ ] Envoyer le message au membre A avec les résultats et les questions de la section 8.
 - [ ] Livrer le résultat : le membre A relance les scripts 10, 20 puis 40 de son côté, ou récupère `data/graph_features.parquet` par clé USB.
-- [ ] S5 et S6 : workflow LangGraph (agents en parallèle, évaluateur, arbitre avec appel du LLM en zone grise).
-- [ ] S7 : tableau de bord Streamlit et mesures (taux d'appels du LLM, escalades humaines).
-- [ ] S8 : rédaction de la section du rapport, relecture croisée avec le membre A, préparation de la démonstration.
+
+### Décisions à deux
+- [ ] Soldes du destinataire : qui les traite, et ablation « avec / sans » dans le rapport.
+- [ ] Option hybride avec IEEE-CIS : décider (éventuellement avec l'encadrante).
+
+### S5 et S6 : workflow agentique
+- [ ] Définir avec le membre A le fichier de risque calibré (`transaction_id`, `risque`, raisons principales) et les bornes de la zone grise.
+- [ ] Écrire l'état partagé (`FraudState`) et le workflow LangGraph : deux agents d'analyse en parallèle, évaluateur, arbitre.
+- [ ] Arbitre en zone claire : règles de seuil sans LLM.
+- [ ] Outils de l'arbitre : historique du compte et voisinage du destinataire (pandas, ou requêtes Cypher si Neo4j est récupéré).
+- [ ] Zone grise : appel d'un LLM (Ollama en local ou API gratuite), code écrit pour pouvoir changer de modèle en une ligne, avec un faux LLM pour tester hors connexion.
+- [ ] Journal des décisions (une ligne par transaction traitée : scores, décision, justification).
+
+### S7 : tableau de bord et mesures
+- [ ] Interface Streamlit : alertes, détail d'une transaction, décision et justification.
+- [ ] Mesures : taux d'appels du LLM, taux d'escalades humaines, coût total.
+
+### S8 : rendu
+- [ ] Rédiger la section du rapport (architecture, graphe, partie agentique, limites).
+- [ ] Relecture croisée avec le membre A et préparation de la démonstration.
 
 ## 10. Reproduire les résultats
 
@@ -127,4 +166,6 @@ python scripts/10_features_destinataire.py
 python scripts/20_score_graphe_oof.py
 python scripts/30_diagnostic_signal.py --ablation
 python scripts/40_verifier_livrable.py
+python scripts/50_structure_graphe.py
 ```
+(le script 50 demande `igraph` : `pip install igraph`)
