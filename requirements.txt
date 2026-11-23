@@ -1,0 +1,14 @@
+# --- Membre B : nécessaire pour les scripts 10, 20 et 30 ---
+pandas
+numpy
+pyarrow
+scipy
+scikit-learn
+lightgbm
+
+# --- Pour la suite (S5 à S7), à installer plus tard ---
+# langgraph
+# ollama
+# streamlit
+# neo4j
+# igraph
