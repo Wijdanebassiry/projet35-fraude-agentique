@@ -1,4 +1,4 @@
-# Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
+﻿# Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
 Dernière mise à jour : 23/11/2026. Exécutions réalisées les 22 et 23/11/2026.
