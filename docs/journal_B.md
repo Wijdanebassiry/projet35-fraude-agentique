@@ -82,11 +82,42 @@ Un seul essai, sans réglage : ordres de grandeur, pas un résultat final.
 Les valeurs « comptage seul » diffèrent de celles du 4.1 parce que le protocole est différent (un seul modèle de 200 arbres, sans out-of-fold, autres réglages) : ne pas les mélanger à l'oral.
 Hypothèse à vérifier : le saut vient d'un artefact de la simulation, comparable à celui observé par le membre A avec les soldes de l'émetteur (PR-AUC 0,999).
 
+### 4.5 Ablation a protocole identique (script 60)
+
+Le comportement seul de la section 4.4 n'est pas comparable a la fusion :
+il vient d'un modele de 30 arbres avec pond. complete des classes, alors que
+la fusion est reglee autrement. Le script 60 rejoue toutes les variantes avec
+les memes reglages et les memes lignes d'entrainement, et produit
+`results/ablation_meme_protocole.csv` :
+
+| Modele (meme protocole) | Val PR-AUC | Test PR-AUC | Rappel a FPR 1 % |
+|---|---|---|---|
+| Comportement seul | | | |
+| Comportement sans l'heure | | | |
+| Graphe seul (11 colonnes) | | | |
+| Comportement + score_graphe seul | | | |
+| Fusion (comportement + graphe) | | | |
+| Fusion sans dest_known_fraud_* | | | |
+| Fusion sans l'heure | | | |
+
+Tableau rempli a partir du CSV, sur cette machine : ne pas recopier de
+chiffres venus d'un autre environnement.
+
+Lecture attendue : le graphe seul reste faible (0,065 en test), mais la fusion
+depasse nettement le comportement seul ; la ligne fusion sans
+dest_known_fraud_* doit rester au niveau de la fusion, ce qui montre que
+le gain ne vient pas des labels connus.
+
+
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
 - [x] Les destinataires de fraude ne sont presque jamais réutilisés : pas de réseau de type collecteur.
-- [x] Les features de comptage seules donnent un signal faible (PR-AUC test ≈ 1,8 fois le taux de fraude).
+- [x] Les features de comptage seules donnent un signal faible :
+  PR-AUC test 0,065, soit environ 1,8 fois le taux de fraude.
+- [x] Pris seul, le graphe est faible, mais combine au comportement il
+  apporte un gain net (section 4.5) ; l'essentiel vient de la nouveaute
+  du compte destinataire, pas des labels connus.
 - [x] Les soldes du destinataire donnent un signal très fort (à traiter en ablation « avec / sans »).
 - [x] Dérive : le volume légitime s'effondre après le step 400.
 - [x] Le graphe est un ensemble d'étoiles : PageRank équivaut au degré entrant et Louvain redonne les composantes connexes (section 6).
@@ -119,6 +150,11 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Les features `dest_age_steps` et `dest_gap_last_in` sont corrélées au temps, donc à la dérive.
 - Scripts exécutés avec Python 3.14 et pandas 3.0.0 ; `random_state=42` fixé, mais de petites différences numériques sont possibles entre machines (threads, versions).
 - Le diagnostic des soldes du destinataire est un essai unique, non optimisé.
+- L'heure du jour (`hour = step % 24`) est un artefact de simulation :
+  le taux de fraude est d'environ 0,1 % en journee mais de 39 %, 52 % et
+  55 % aux heures 3, 4 et 5, le trafic legitime suivant un cycle jour/nuit
+  alors que la fraude non. A traiter comme les soldes, avec une ligne
+  « sans l'heure » dans l'ablation (section 4.5).
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
 

@@ -1,4 +1,4 @@
-# --- Membre B : nécessaire pour les scripts 10, 20 et 30 ---
+# --- Membre B : nécessaire pour les scripts 10 à 50 ---
 pandas
 numpy
 pyarrow
@@ -11,4 +11,4 @@ lightgbm
 # ollama
 # streamlit
 # neo4j
-# igraph
+igraph
