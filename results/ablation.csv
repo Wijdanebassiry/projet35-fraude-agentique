@@ -1,0 +1,6 @@
+modèle,val PR-AUC,test PR-AUC,test rappel@FPR1%
+comportement seul,0.046,0.117,0.0
+graphe seul,0.03,0.065,0.008
+fusion (modèle final),0.557,0.604,0.478
+fusion + soldes (mode facile),1.0,1.0,1.0
+deux scores seulement (indicatif),,0.284,0.001
