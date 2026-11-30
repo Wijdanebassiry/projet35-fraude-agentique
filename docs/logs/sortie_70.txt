@@ -1,0 +1,20 @@
+[OK]     colonnes : ['transaction_id', 'split', 'isFraud', 'risque', 'raisons']
+[OK]     transaction_id unique
+[OK]     splits prÚsents : ['test', 'val'] (val et test attendus)
+[OK]     risque sans valeur manquante et entre 0 et 1
+lignes : 124630 | par split : {'val': 81080, 'test': 43550}
+seuils : {'c_FP': 1, 'c_FN': 20, 'seuil_bas': 0.047619047619047616, 'seuil_haut': 0.5}
+
+zones sur val :
+risque
+autoriser     77474
+zone_grise     3179
+bloquer         427
+
+zones sur test :
+risque
+autoriser     39847
+zone_grise     3051
+bloquer         652
+
+zone grise du test : 3051 (3051 attendu d'aprÞs le notebook du membre A)

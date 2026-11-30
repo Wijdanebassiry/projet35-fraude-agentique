@@ -1,7 +1,7 @@
-﻿# Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
+# Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 23/11/2026. Exécutions réalisées les 22 et 23/11/2026.
+Dernière mise à jour : 29/11/2026. Exécutions réalisées les 22 et 23/11/2026.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -31,8 +31,9 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 40 : nombre de lignes, `transaction_id` unique, mêmes identifiants que `paysim_split.parquet`, `score_graphe` sans valeur manquante et entre 0 et 1, aucune colonne `isFraud` | Livrable conforme |
 | Total des tranches de steps = 2 770 409 transactions et 8 213 fraudes | OK |
 | Script 50 : structure du graphe complet (composantes, PageRank, Louvain) | Voir section 6 |
+| Script 60 : ablation à protocole identique (comportement, graphe, fusion) | À exécuter, résultats en section 4.5 |
 
-Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`.
+Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt` (à créer).
 
 ## 4. Résultats
 
@@ -82,42 +83,32 @@ Un seul essai, sans réglage : ordres de grandeur, pas un résultat final.
 Les valeurs « comptage seul » diffèrent de celles du 4.1 parce que le protocole est différent (un seul modèle de 200 arbres, sans out-of-fold, autres réglages) : ne pas les mélanger à l'oral.
 Hypothèse à vérifier : le saut vient d'un artefact de la simulation, comparable à celui observé par le membre A avec les soldes de l'émetteur (PR-AUC 0,999).
 
-### 4.5 Ablation a protocole identique (script 60)
+### 4.5 Ablation à protocole identique (script 60)
 
-Le comportement seul de la section 4.4 n'est pas comparable a la fusion :
-il vient d'un modele de 30 arbres avec pond. complete des classes, alors que
-la fusion est reglee autrement. Le script 60 rejoue toutes les variantes avec
-les memes reglages et les memes lignes d'entrainement, et produit
-`results/ablation_meme_protocole.csv` :
+Pourquoi : dans `results/ablation.csv` du membre A, le « comportement seul » (PR-AUC test 0,117) et la fusion (0,604) ne sont pas entraînés avec les mêmes réglages (nombre d'arbres, pondération des classes, lignes d'entraînement). Le script 60 les entraîne tous avec les mêmes lignes (steps 101 à 500), les mêmes hyperparamètres et le même arrêt précoce, pour que les lignes du tableau ne diffèrent que par les variables utilisées.
 
-| Modele (meme protocole) | Val PR-AUC | Test PR-AUC | Rappel a FPR 1 % |
+À remplir avec la sortie du script 60 (`results/ablation_meme_protocole.csv`) :
+
+| Modèle (même protocole) | Val PR-AUC | Test PR-AUC | Test rappel à FPR 1 % |
 |---|---|---|---|
 | Comportement seul | | | |
-| Comportement sans l'heure | | | |
+| Comportement seul, sans l'heure | | | |
 | Graphe seul (11 colonnes) | | | |
-| Comportement + score_graphe seul | | | |
-| Fusion (comportement + graphe) | | | |
-| Fusion sans dest_known_fraud_* | | | |
+| Comportement + `score_graphe` | | | |
+| Fusion : comportement + graphe | | | |
+| Fusion sans colonnes `dest_known_fraud_*` | | | |
 | Fusion sans l'heure | | | |
 
-Tableau rempli a partir du CSV, sur cette machine : ne pas recopier de
-chiffres venus d'un autre environnement.
-
-Lecture attendue : le graphe seul reste faible (0,065 en test), mais la fusion
-depasse nettement le comportement seul ; la ligne fusion sans
-dest_known_fraud_* doit rester au niveau de la fusion, ce qui montre que
-le gain ne vient pas des labels connus.
-
+Taux de fraude de référence : val 0,0130 ; test 0,0367.
+À interpréter une fois le tableau rempli : écart entre le comportement seul et la fusion (apport réel du graphe), effet de l'heure du jour, effet des colonnes de labels.
 
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
 - [x] Les destinataires de fraude ne sont presque jamais réutilisés : pas de réseau de type collecteur.
-- [x] Les features de comptage seules donnent un signal faible :
-  PR-AUC test 0,065, soit environ 1,8 fois le taux de fraude.
-- [x] Pris seul, le graphe est faible, mais combine au comportement il
-  apporte un gain net (section 4.5) ; l'essentiel vient de la nouveaute
-  du compte destinataire, pas des labels connus.
+- [x] Pris seul, `score_graphe` donne un signal faible (PR-AUC test ≈ 1,8 fois le taux de fraude).
+- [ ] Combiné au comportement, le graphe apporte un gain en fusion : à confirmer avec le script 60 (section 4.5).
+- [ ] L'heure du jour (`step % 24`) est une variable propre à la simulation : le trafic légitime suit un cycle jour/nuit, pas la fraude. À quantifier avec le script 60 (ligne « sans l'heure »).
 - [x] Les soldes du destinataire donnent un signal très fort (à traiter en ablation « avec / sans »).
 - [x] Dérive : le volume légitime s'effondre après le step 400.
 - [x] Le graphe est un ensemble d'étoiles : PageRank équivaut au degré entrant et Louvain redonne les composantes connexes (section 6).
@@ -150,17 +141,15 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Les features `dest_age_steps` et `dest_gap_last_in` sont corrélées au temps, donc à la dérive.
 - Scripts exécutés avec Python 3.14 et pandas 3.0.0 ; `random_state=42` fixé, mais de petites différences numériques sont possibles entre machines (threads, versions).
 - Le diagnostic des soldes du destinataire est un essai unique, non optimisé.
-- L'heure du jour (`hour = step % 24`) est un artefact de simulation :
-  le taux de fraude est d'environ 0,1 % en journee mais de 39 %, 52 % et
-  55 % aux heures 3, 4 et 5, le trafic legitime suivant un cycle jour/nuit
-  alors que la fraude non. A traiter comme les soldes, avec une ligne
-  « sans l'heure » dans l'ablation (section 4.5).
+- Variables propres à la simulation PaySim (heure du jour, soldes) : elles rendent la fraude plus facile à détecter et doivent être traitées en ablation. La colonne `score_comportement_bal` de `behavior_scores.parquet` utilise les soldes de l'émetteur : ne pas l'utiliser dans la fusion ni dans l'arbitre.
+- Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
 
 - [ ] Qui traite les soldes du destinataire (`oldbalanceDest`, `newbalanceDest`) ? Le contrat attribue les « soldes » au membre A sans préciser émetteur ou destinataire.
 - [ ] Passage à l'option hybride avec IEEE-CIS pour disposer d'un vrai graphe (cartes, emails, appareils partagés) ?
 - [ ] Le membre A accepte-t-il l'absence de PageRank et de communauté dans le livrable (section 6) ?
+- [ ] Ablation du rapport : la refaire à protocole identique (script 60) plutôt que de comparer des modèles réglés différemment.
 - [ ] Les fichiers `data/*.parquet` semblent suivis par Git dans le dépôt : les retirer du suivi (`git rm --cached`) et les échanger hors GitHub.
 - [ ] Interface entre l'évaluateur (A) et l'arbitre (B) : colonnes du fichier de risque calibré et bornes de la zone grise (voir section 9).
 
@@ -169,7 +158,9 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 ### Livraison de la partie graphe
 - [x] Compléter le `.gitignore` (`.venv-b/`, `.env`, `data/*.parquet`, etc.) et vérifier avec `git check-ignore -v`.
 - [x] Branche `membre-b` : fichiers ajoutés explicitement (jamais `git add .`), commit et push.
-- [ ] Ajouter `scripts/50_structure_graphe.py`, `docs/logs/sortie_50.txt`, ce journal, le README et `requirements.txt` (ligne `igraph`) dans un nouveau commit, puis push.
+- [x] Ajouter `scripts/50_structure_graphe.py`, `docs/logs/sortie_50.txt`, le README et `requirements.txt` (ligne `igraph`), logs convertis en UTF-8.
+- [ ] Ajouter `scripts/60_ablation_meme_protocole.py`, l'exécuter, remplir la section 4.5 et ajouter `docs/logs/sortie_60.txt` et `results/ablation_meme_protocole.csv`.
+- [ ] Récupérer `data/risque_calibre.parquet` avec `git lfs pull`, puis vérifier ses colonnes (`transaction_id`, `split`, `isFraud`, `risque`, `raisons`).
 - [ ] Ouvrir la pull request vers la branche principale et la faire relire.
 - [ ] Envoyer le message au membre A avec les résultats et les questions de la section 8.
 - [ ] Livrer le résultat : le membre A relance les scripts 10, 20 puis 40 de son côté, ou récupère `data/graph_features.parquet` par clé USB.
@@ -203,5 +194,6 @@ python scripts/20_score_graphe_oof.py
 python scripts/30_diagnostic_signal.py --ablation
 python scripts/40_verifier_livrable.py
 python scripts/50_structure_graphe.py
+python scripts/60_ablation_meme_protocole.py
 ```
 (le script 50 demande `igraph` : `pip install igraph`)
