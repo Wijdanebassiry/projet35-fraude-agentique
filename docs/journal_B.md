@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 29/11/2026. Exécutions réalisées les 22 et 23/11/2026.
+Dernière mise à jour : 03/12/2026. Exécutions réalisées les 22-23/11 et 29-30/11/2026 (logs 60, 70 et 80 régénérés en UTF-8 le 03/12/2026).
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -31,9 +31,11 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 40 : nombre de lignes, `transaction_id` unique, mêmes identifiants que `paysim_split.parquet`, `score_graphe` sans valeur manquante et entre 0 et 1, aucune colonne `isFraud` | Livrable conforme |
 | Total des tranches de steps = 2 770 409 transactions et 8 213 fraudes | OK |
 | Script 50 : structure du graphe complet (composantes, PageRank, Louvain) | Voir section 6 |
-| Script 60 : ablation à protocole identique (comportement, graphe, fusion) | À exécuter, résultats en section 4.5 |
+| Script 60 : ablation à protocole identique (comportement, graphe, fusion) | Fait, résultats en section 4.5 |
+| Script 70 : conformité de `risque_calibre.parquet` (colonnes, id uniques, splits, risque entre 0 et 1) | OK ; zone grise du test = 3 051 lignes, identique au notebook de A |
+| Script 80 : arbitre v1 à règles (sans LLM) sur la zone grise | Fait, résultats en section 4.6 |
 
-Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt` (à créer).
+Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`.
 
 ## 4. Résultats
 
@@ -87,28 +89,50 @@ Hypothèse à vérifier : le saut vient d'un artefact de la simulation, comparab
 
 Pourquoi : dans `results/ablation.csv` du membre A, le « comportement seul » (PR-AUC test 0,117) et la fusion (0,604) ne sont pas entraînés avec les mêmes réglages (nombre d'arbres, pondération des classes, lignes d'entraînement). Le script 60 les entraîne tous avec les mêmes lignes (steps 101 à 500), les mêmes hyperparamètres et le même arrêt précoce, pour que les lignes du tableau ne diffèrent que par les variables utilisées.
 
-À remplir avec la sortie du script 60 (`results/ablation_meme_protocole.csv`) :
-
 | Modèle (même protocole) | Val PR-AUC | Test PR-AUC | Test rappel à FPR 1 % |
 |---|---|---|---|
-| Comportement seul | | | |
-| Comportement seul, sans l'heure | | | |
-| Graphe seul (11 colonnes) | | | |
-| Comportement + `score_graphe` | | | |
-| Fusion : comportement + graphe | | | |
-| Fusion sans colonnes `dest_known_fraud_*` | | | |
-| Fusion sans l'heure | | | |
+| Comportement seul | 0,368 | 0,469 | 0,374 |
+| Comportement seul, sans l'heure | 0,274 | 0,367 | 0,279 |
+| Graphe seul (11 colonnes) | 0,036 | 0,090 | 0,007 |
+| Comportement + `score_graphe` | 0,514 | 0,585 | 0,471 |
+| Fusion : comportement + graphe | 0,556 | 0,610 | 0,482 |
+| Fusion sans colonnes `dest_known_fraud_*` | 0,555 | 0,616 | 0,483 |
+| Fusion sans l'heure | 0,401 | 0,540 | 0,415 |
 
-Taux de fraude de référence : val 0,0130 ; test 0,0367.
-À interpréter une fois le tableau rempli : écart entre le comportement seul et la fusion (apport réel du graphe), effet de l'heure du jour, effet des colonnes de labels.
+Taux de fraude de référence : val 0,0130 ; test 0,0367. Sortie : `results/ablation_meme_protocole.csv`, log `docs/logs/sortie_60.txt`.
+
+Interprétation :
+- **Apport du graphe en fusion** : +0,14 de PR-AUC test (0,469 → 0,610) et +0,11 de rappel à FPR 1 % (0,374 → 0,482) par rapport au comportement seul.
+- **Nuance** : pris seul, le graphe est faible (0,090). Le gain vient de comptages liés à l'ancienneté et à l'activité des comptes destinataires, donc possiblement de la dérive (section 4.3), pas d'un effet réseau. À écrire tel quel dans le rapport.
+- **Labels connus avec retard** (`dest_known_fraud_*`) : aucun apport (0,616 sans elles, contre 0,610 avec).
+- **Heure du jour** (`step % 24`) : forte dépendance. Sans elle, la fusion passe de 0,610 à 0,540 et le comportement seul de 0,469 à 0,367. Variable propre à la simulation : à signaler comme limite.
+- **Écart avec A** : dans `results/ablation.csv`, le comportement seul vaut 0,117 (PR-AUC test), contre 0,469 ici. Les deux modèles ne sont pas entraînés avec les mêmes réglages. Le tableau final du rapport doit reposer sur ce protocole commun.
+
+### 4.6 Arbitre v1 à règles, sans LLM (script 80)
+
+Principe : zone claire par seuils (`seuils.json` de A : seuil bas 0,0476, seuil haut 0,5, c_FP = 1, c_FN = 20) ; zone grise : arbre de décision de profondeur 3 appris sur la zone grise de la **validation** uniquement, avec le risque calibré, le contexte de la transaction, l'historique de l'émetteur et le voisinage du destinataire (passé uniquement). `isFraud` n'est jamais lu pour décider. Le test sert uniquement à évaluer.
+
+| Zone grise du test (3 051 lignes, 644 fraudes) | Résultat |
+|---|---|
+| PR-AUC, risque seul | 0,265 |
+| PR-AUC, arbitre | 0,350 |
+| Décisions de l'arbitre | 214 autorisées (0 fraude), 2 734 à vérifier, 103 bloquées (27 légitimes) |
+| Coût (c_revue = 0,5) : tout vérifier / tout bloquer / arbitre | 1 525,5 / 2 407 / 1 394 |
+
+À retenir :
+- Gain de l'arbitre : environ 9 % de coût sur la zone grise par rapport à « tout vérifier », sans fraude autorisée à tort.
+- **`c_revue = 0,5` est une hypothèse** (cohérente avec seuil_haut = 0,5) : à confirmer avec A, car le gain en dépend.
+- Mesures limitées à la zone grise : le coût total sur tout le test (zones claires incluses) reste à calculer.
+- L'arbitre v1 n'appelle pas de LLM (`llm_appele = False`) ; les « outils » sont des features calculées sur le passé, pas encore des fonctions appelables par un agent. C'est la base de comparaison pour l'arbitre LLM.
+- Sortie : `data/decisions_arbitre.parquet` (non versionné), `results/arbitre_regles_metriques.csv`, log `docs/logs/sortie_80.txt`.
 
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
 - [x] Les destinataires de fraude ne sont presque jamais réutilisés : pas de réseau de type collecteur.
 - [x] Pris seul, `score_graphe` donne un signal faible (PR-AUC test ≈ 1,8 fois le taux de fraude).
-- [ ] Combiné au comportement, le graphe apporte un gain en fusion : à confirmer avec le script 60 (section 4.5).
-- [ ] L'heure du jour (`step % 24`) est une variable propre à la simulation : le trafic légitime suit un cycle jour/nuit, pas la fraude. À quantifier avec le script 60 (ligne « sans l'heure »).
+- [x] Combiné au comportement, le graphe apporte un gain en fusion (PR-AUC test 0,469 → 0,610, section 4.5), mais il vient de comptages d'ancienneté, pas d'un effet réseau.
+- [x] L'heure du jour (`step % 24`) est une variable propre à la simulation : le trafic légitime suit un cycle jour/nuit, pas la fraude. Quantifié : fusion 0,610 → 0,540 sans l'heure (section 4.5).
 - [x] Les soldes du destinataire donnent un signal très fort (à traiter en ablation « avec / sans »).
 - [x] Dérive : le volume légitime s'effondre après le step 400.
 - [x] Le graphe est un ensemble d'étoiles : PageRank équivaut au degré entrant et Louvain redonne les composantes connexes (section 6).
@@ -142,6 +166,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Scripts exécutés avec Python 3.14 et pandas 3.0.0 ; `random_state=42` fixé, mais de petites différences numériques sont possibles entre machines (threads, versions).
 - Le diagnostic des soldes du destinataire est un essai unique, non optimisé.
 - Variables propres à la simulation PaySim (heure du jour, soldes) : elles rendent la fraude plus facile à détecter et doivent être traitées en ablation. La colonne `score_comportement_bal` de `behavior_scores.parquet` utilise les soldes de l'émetteur : ne pas l'utiliser dans la fusion ni dans l'arbitre.
+- Arbitre v1 : règles apprises sur la zone grise de la validation (3 179 lignes), appliquées au test sous dérive ; gain mesuré sur la zone grise seulement et dépendant de l'hypothèse `C_REVUE = 0,5`. Pas de LLM à ce stade.
 - Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
@@ -149,9 +174,10 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [ ] Qui traite les soldes du destinataire (`oldbalanceDest`, `newbalanceDest`) ? Le contrat attribue les « soldes » au membre A sans préciser émetteur ou destinataire.
 - [ ] Passage à l'option hybride avec IEEE-CIS pour disposer d'un vrai graphe (cartes, emails, appareils partagés) ?
 - [ ] Le membre A accepte-t-il l'absence de PageRank et de communauté dans le livrable (section 6) ?
-- [ ] Ablation du rapport : la refaire à protocole identique (script 60) plutôt que de comparer des modèles réglés différemment.
-- [ ] Les fichiers `data/*.parquet` semblent suivis par Git dans le dépôt : les retirer du suivi (`git rm --cached`) et les échanger hors GitHub.
-- [ ] Interface entre l'évaluateur (A) et l'arbitre (B) : colonnes du fichier de risque calibré et bornes de la zone grise (voir section 9).
+- [x] Ablation du rapport : refaite à protocole identique (script 60). Reste à faire aligner le tableau de A (`ablation.csv`, comportement seul 0,117 contre 0,469) sur ce protocole.
+- [x] Les fichiers `data/*.parquet` fournis par A sont suivis par Git LFS (décision de A) : on les garde ainsi. `graph_features*.parquet` et `decisions_arbitre.parquet` restent non versionnés.
+- [x] Interface entre l'évaluateur (A) et l'arbitre (B) : `risque_calibre.parquet` (`transaction_id`, `split`, `isFraud`, `risque`, `raisons`) vérifié par le script 70 ; bornes de la zone grise dans `data/seuils.json`.
+- [ ] Coût d'une revue humaine (`C_REVUE = 0,5`, hypothèse de B) : à confirmer avec A.
 
 ## 9. À faire
 
@@ -159,9 +185,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Compléter le `.gitignore` (`.venv-b/`, `.env`, `data/*.parquet`, etc.) et vérifier avec `git check-ignore -v`.
 - [x] Branche `membre-b` : fichiers ajoutés explicitement (jamais `git add .`), commit et push.
 - [x] Ajouter `scripts/50_structure_graphe.py`, `docs/logs/sortie_50.txt`, le README et `requirements.txt` (ligne `igraph`), logs convertis en UTF-8.
-- [ ] Ajouter `scripts/60_ablation_meme_protocole.py`, l'exécuter, remplir la section 4.5 et ajouter `docs/logs/sortie_60.txt` et `results/ablation_meme_protocole.csv`.
-- [ ] Récupérer `data/risque_calibre.parquet` avec `git lfs pull`, puis vérifier ses colonnes (`transaction_id`, `split`, `isFraud`, `risque`, `raisons`).
-- [ ] Ouvrir la pull request vers la branche principale et la faire relire.
+- [x] Exécuter `scripts/60_ablation_meme_protocole.py` et remplir la section 4.5.
+- [x] Arbitre v1 à règles (`scripts/80_arbitre_regles.py`) et section 4.6.
+- [ ] Commiter et pousser les scripts 60, 70 et 80, les logs 60, 70 et 80, `results/ablation_meme_protocole.csv`, `results/arbitre_regles_metriques.csv`, le journal et le README.
+- [x] Récupérer `data/risque_calibre.parquet` avec `git lfs pull` et vérifier ses colonnes (script 70, `docs/logs/sortie_70.txt`).
+- [x] Première pull request (partie graphe) fusionnée (PR #1).
+- [ ] Ouvrir la pull request suivante (ablation, arbitre v1) et la faire relire.
 - [ ] Envoyer le message au membre A avec les résultats et les questions de la section 8.
 - [ ] Livrer le résultat : le membre A relance les scripts 10, 20 puis 40 de son côté, ou récupère `data/graph_features.parquet` par clé USB.
 
@@ -170,12 +199,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [ ] Option hybride avec IEEE-CIS : décider (éventuellement avec l'encadrante).
 
 ### S5 et S6 : workflow agentique
-- [ ] Définir avec le membre A le fichier de risque calibré (`transaction_id`, `risque`, raisons principales) et les bornes de la zone grise.
+- [x] Fichier de risque calibré (`transaction_id`, `risque`, `raisons`) et bornes de la zone grise (`seuils.json`) fixés avec le membre A.
 - [ ] Écrire l'état partagé (`FraudState`) et le workflow LangGraph : deux agents d'analyse en parallèle, évaluateur, arbitre.
-- [ ] Arbitre en zone claire : règles de seuil sans LLM.
-- [ ] Outils de l'arbitre : historique du compte et voisinage du destinataire (pandas, ou requêtes Cypher si Neo4j est récupéré).
+- [x] Arbitre en zone claire : règles de seuil sans LLM (script 80).
+- [ ] Outils de l'arbitre : historique du compte et voisinage du destinataire (pandas, ou requêtes Cypher si Neo4j est récupéré). V1 : features calculées sur le passé dans le script 80 ; reste à en faire des fonctions appelables par l'agent.
 - [ ] Zone grise : appel d'un LLM (Ollama en local ou API gratuite), code écrit pour pouvoir changer de modèle en une ligne, avec un faux LLM pour tester hors connexion.
-- [ ] Journal des décisions (une ligne par transaction traitée : scores, décision, justification).
+- [ ] Journal des décisions (une ligne par transaction traitée : scores, décision, justification). V1 : zone grise du test seulement (`data/decisions_arbitre.parquet`) ; à étendre à toutes les transactions.
 
 ### S7 : tableau de bord et mesures
 - [ ] Interface Streamlit : alertes, détail d'une transaction, décision et justification.
@@ -195,5 +224,7 @@ python scripts/30_diagnostic_signal.py --ablation
 python scripts/40_verifier_livrable.py
 python scripts/50_structure_graphe.py
 python scripts/60_ablation_meme_protocole.py
+python scripts/70_verifier_risque.py
+python scripts/80_arbitre_regles.py
 ```
 (le script 50 demande `igraph` : `pip install igraph`)
