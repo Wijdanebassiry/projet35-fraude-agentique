@@ -1,0 +1,11 @@
+﻿test : 43550 transactions, 1600 fraudes ; zone grise : 3051
+                politique  autorisées  vérifiées  bloquées  fraudes autorisées à tort  légitimes bloquées  part des fraudes bloquées ou vérifiées  coût (c_revue=0.25)  coût (c_revue=0.5)  coût (c_revue=1.0)
+   grise -> tout vérifier       39847       3051       652                        372                  68                                   0.767               8270.8              9033.5             10559.0
+    grise -> tout bloquer       39847          0      3703                        372                2475                                   0.767               9915.0              9915.0              9915.0
+grise -> arbitre à règles       40061       2734       755                        372                  95                                   0.767               8218.5              8902.0             10269.0
+gain de l'arbitre vs « tout vérifier » (coût (c_revue=0.25)) : 52.3 sur 8270.8 (0.6 %)
+gain de l'arbitre vs « tout vérifier » (coût (c_revue=0.5)) : 131.5 sur 9033.5 (1.5 %)
+gain de l'arbitre vs « tout vérifier » (coût (c_revue=1.0)) : 290.0 sur 10559.0 (2.7 %)
+
+fraudes autorisées en zone claire : 372 (coût 7440) : indépendant de l'arbitre
+écrit : results/cout_global.csv

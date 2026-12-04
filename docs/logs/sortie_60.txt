@@ -1,4 +1,4 @@
-﻿                                 mod├¿le  val PR-AUC  test PR-AUC  test rappel@FPR1%  arbres
+﻿                                 modèle  val PR-AUC  test PR-AUC  test rappel@FPR1%  arbres
                       comportement seul       0.368        0.469              0.374      37
         comportement seul, sans l'heure       0.274        0.367              0.279     161
               graphe seul (11 colonnes)       0.036        0.090              0.007      83

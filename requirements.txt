@@ -1,14 +1,13 @@
-# --- Membre B : nécessaire pour les scripts 10 à 50 ---
+# --- Membre B : nécessaire pour les scripts 10 à 95 ---
 pandas
 numpy
 pyarrow
 scipy
 scikit-learn
 lightgbm
+igraph          # script 50 uniquement
+langgraph       # script 90 (workflow)
 
-# --- Pour la suite (S5 à S7), à installer plus tard ---
-# langgraph
-# ollama
-# streamlit
-# neo4j
-igraph
+# --- Pour la suite, à installer plus tard ---
+# streamlit     # tableau de bord
+# neo4j         # si l'image Docker est récupérée

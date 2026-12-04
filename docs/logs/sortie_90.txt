@@ -43,3 +43,40 @@ verifier         145       32
 bloquer            0        7
 coût (c_revue=0.5) : workflow 88.5 | règles seules 88.5
 LLM : 200 appels, 200 réponses valides, 0 replis sur les règles
+100 transactions ; LLM : faux_invalide
+journal écrit : data\test_repli.parquet (2 s)
+zones : {'zone_grise': 100} | modes : {'regles(repli)': 100}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser         13        0
+verifier          60       22
+bloquer            3        2
+coût (c_revue=0.5) : workflow 44.0 | règles seules 44.0
+LLM : 100 appels, 0 réponses valides, 100 replis sur les règles
+100 transactions ; LLM : faux_invalide
+journal écrit : data\test_repli.parquet (2 s)
+zones : {'zone_grise': 100} | modes : {'regles(repli)': 100}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser         13        0
+verifier          60       22
+bloquer            3        2
+coût (c_revue=0.5) : workflow 44.0 | règles seules 44.0
+LLM : 100 appels, 0 réponses valides, 100 replis sur les règles
+=== 4. test du repli (réponses du LLM inexploitables)
+100 transactions ; LLM : faux_invalide
+journal écrit : data/test_repli.parquet (4 s)
+zones : {'zone_grise': 100} | modes : {'regles(repli)': 100}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser         13        0
+verifier          60       22
+bloquer            3        2
+coût (c_revue=0.5) : workflow 44.0 | règles seules 44.0
+LLM : 100 appels, 0 réponses valides, 100 replis sur les règles
