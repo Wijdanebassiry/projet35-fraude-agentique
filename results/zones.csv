@@ -1,7 +1,7 @@
 split,zone,n,fraudes,part_%
-val,autoriser,76642,183,94.5
+val,autoriser,76611,182,94.5
 val,bloquer,394,343,0.5
-val,zone_grise,4044,526,5.0
-test,autoriser,39475,291,90.6
+val,zone_grise,4075,527,5.0
+test,autoriser,39456,289,90.6
 test,bloquer,514,499,1.2
-test,zone_grise,3561,810,8.2
+test,zone_grise,3580,812,8.2

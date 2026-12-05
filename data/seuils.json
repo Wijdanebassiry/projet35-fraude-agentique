@@ -1,1 +1,1 @@
-{"c_FP": 1, "c_FN": 20, "seuil_bas": 0.047619047619047616, "seuil_haut": 0.5}
+{"c_FP": 1, "c_FN": 20, "c_rev": 0.5, "seuil_bas": 0.025, "seuil_haut": 0.5}
