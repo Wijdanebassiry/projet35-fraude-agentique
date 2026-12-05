@@ -1,0 +1,82 @@
+﻿=== 1. routage (400 transactions, toutes zones)
+400 transactions ; LLM : aucun
+journal écrit : data/test_routage.parquet (4 s)
+zones : {'autoriser': 372, 'zone_grise': 22, 'bloquer': 6} | modes : {'seuils': 378, 'regles': 22}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser        368        6
+verifier          18        1
+bloquer            0        7
+coût (c_revue=0.5) : workflow 129.5 | règles seules 129.5
+=== 2. zone grise complète, règles seules
+3051 transactions ; LLM : aucun
+  500/3051 traitées (9 s)
+  1000/3051 traitées (16 s)
+  1500/3051 traitées (23 s)
+  2000/3051 traitées (30 s)
+  2500/3051 traitées (38 s)
+  3000/3051 traitées (45 s)
+journal écrit : data/decisions_workflow.parquet (46 s)
+zones : {'zone_grise': 3051} | modes : {'regles': 3051}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser        214        0
+verifier        2166      568
+bloquer           27       76
+coût (c_revue=0.5) : workflow 1394.0 | règles seules 1394.0
+
+Cohérence avec le script 80 (décisions, justifications, probabilités identiques) : True
+=== 3. test de plomberie avec un FAUX LLM (aucun résultat à citer)
+200 transactions ; LLM : faux
+journal écrit : data/test_faux_llm.parquet (3 s)
+zones : {'zone_grise': 200} | modes : {'llm:faux': 200}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser         16        0
+verifier         145       32
+bloquer            0        7
+coût (c_revue=0.5) : workflow 88.5 | règles seules 88.5
+LLM : 200 appels, 200 réponses valides, 0 replis sur les règles
+100 transactions ; LLM : faux_invalide
+journal écrit : data\test_repli.parquet (2 s)
+zones : {'zone_grise': 100} | modes : {'regles(repli)': 100}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser         13        0
+verifier          60       22
+bloquer            3        2
+coût (c_revue=0.5) : workflow 44.0 | règles seules 44.0
+LLM : 100 appels, 0 réponses valides, 100 replis sur les règles
+100 transactions ; LLM : faux_invalide
+journal écrit : data\test_repli.parquet (2 s)
+zones : {'zone_grise': 100} | modes : {'regles(repli)': 100}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser         13        0
+verifier          60       22
+bloquer            3        2
+coût (c_revue=0.5) : workflow 44.0 | règles seules 44.0
+LLM : 100 appels, 0 réponses valides, 100 replis sur les règles
+=== 4. test du repli (réponses du LLM inexploitables)
+100 transactions ; LLM : faux_invalide
+journal écrit : data/test_repli.parquet (4 s)
+zones : {'zone_grise': 100} | modes : {'regles(repli)': 100}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser         13        0
+verifier          60       22
+bloquer            3        2
+coût (c_revue=0.5) : workflow 44.0 | règles seules 44.0
+LLM : 100 appels, 0 réponses valides, 100 replis sur les règles

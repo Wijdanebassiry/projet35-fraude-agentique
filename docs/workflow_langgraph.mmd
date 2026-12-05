@@ -1,0 +1,26 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	analyste_comportemental(analyste_comportemental)
+	detecteur_graphe(detecteur_graphe)
+	evaluateur_risque(evaluateur_risque)
+	decision_claire(decision_claire)
+	arbitre(arbitre)
+	journal(journal)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> analyste_comportemental;
+	__start__ --> detecteur_graphe;
+	analyste_comportemental --> evaluateur_risque;
+	arbitre --> journal;
+	decision_claire --> journal;
+	detecteur_graphe --> evaluateur_risque;
+	evaluateur_risque -. &nbsp;grise&nbsp; .-> arbitre;
+	evaluateur_risque -. &nbsp;claire&nbsp; .-> decision_claire;
+	journal --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
