@@ -1,0 +1,5 @@
+modèle,arbres,val PR-AUC,test PR-AUC,test rappel@FPR1%
+"sans soldes, SANS poids de classe",340,0.408,0.525,0.439
+"sans soldes, AVEC poids complet (ancien réglage)",3,0.144,0.15,0.107
+soldes émetteur (sans poids),67,0.999,1.0,1.0
+tous les soldes (sans poids),1,1.0,1.0,1.0

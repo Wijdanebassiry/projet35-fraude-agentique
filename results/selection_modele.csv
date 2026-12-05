@@ -1,0 +1,4 @@
+config,arbres,val PR-AUC,test PR-AUC,test rappel@FPR1%
+A actuel (poids complet),209,0.081,0.158,0.0
+B sans poids,283,0.554,0.607,0.484
+C poids racine carrée,836,0.554,0.626,0.501
