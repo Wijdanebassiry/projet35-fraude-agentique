@@ -7,14 +7,14 @@ seuils : {'c_FP': 1, 'c_FN': 20, 'seuil_bas': 0.047619047619047616, 'seuil_haut'
 
 zones sur val :
 risque
-autoriser     77474
-zone_grise     3179
-bloquer         427
+autoriser     76642
+zone_grise     4044
+bloquer         394
 
 zones sur test :
 risque
-autoriser     39847
-zone_grise     3051
-bloquer         652
+autoriser     39475
+zone_grise     3561
+bloquer         514
 
-zone grise du test : 3051 (3051 attendu d'après le notebook du membre A)
+zone grise du test : 3561 (3561 attendu d'après le notebook du membre A)
