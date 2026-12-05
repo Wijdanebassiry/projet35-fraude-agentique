@@ -1,18 +1,18 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 04/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; scripts 60 à 80 exécutés ensuite (voir les logs).
+Dernière mise à jour : 05/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec la **version 2** de `risque_calibre.parquet` (agent comportemental corrigé par le membre A : plus de pondération de classe, fusion « réglage C »). Les sections 4.6 à 4.8 contiennent les chiffres de la version 2 ; la version 1 n'est conservée que pour mémoire (section 4.9).
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
 
 | Élément | Valeur |
 |---|---|
-| Système | Windows (PowerShell) |
+| Système | Windows (PowerShell et cmd) |
 | Python utilisé pour les scripts | 3.14.0 (installation globale, paquets en mode utilisateur) |
-| Bibliothèques | pandas 3.0.0, numpy 2.4.0, scipy 1.17.0, scikit-learn 1.8.0, pyarrow 26.0.1, lightgbm 4.7.0, igraph (script 50 uniquement) |
+| Bibliothèques | pandas 3.0.0, numpy 2.4.0, scipy 1.17.0, scikit-learn 1.8.0, pyarrow 26.0.1, lightgbm 4.7.0, langgraph, igraph (script 50 uniquement) |
 | Environnement virtuel `.venv-b` | Python 3.12.7, non utilisé pour ces exécutions |
-| Données | `data/paysim_split.parquet` (2 770 409 lignes, 126 171 146 octets) et `data/behavior_scores.parquet`, fournis par le membre A |
+| Données | `data/paysim_split.parquet` (2 770 409 lignes, 126 171 146 octets), `data/behavior_scores.parquet` et `data/risque_calibre.parquet` (version 2, 124 630 lignes : 81 080 en validation, 43 550 en test), fournis par le membre A |
 
 ## 2. Décisions prises
 
@@ -31,14 +31,14 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 40 : nombre de lignes, `transaction_id` unique, mêmes identifiants que `paysim_split.parquet`, `score_graphe` sans valeur manquante et entre 0 et 1, aucune colonne `isFraud` | Livrable conforme |
 | Total des tranches de steps = 2 770 409 transactions et 8 213 fraudes | OK |
 | Script 50 : structure du graphe complet (composantes, PageRank, Louvain) | Voir section 6 |
-| Script 60 : ablation à protocole identique (comportement, graphe, fusion) | Exécuté, résultats en section 4.5 |
-| Script 70 : conformité de `risque_calibre.parquet` (colonnes, splits, zones du test : 39 847 / 3 051 / 652) | Conforme au notebook du membre A |
-| Script 80 : arbitre à règles, journal des décisions de la zone grise du test (3 051 lignes, aucune colonne `isFraud`, mêmes `transaction_id` que la zone grise) | Exécuté, résultats en section 4.6 |
+| Script 60 : ablation à protocole identique (comportement, graphe, fusion) | Exécuté, résultats en section 4.5 ; non concerné par la version 2 (aucune lecture de `behavior_scores` ni de `risque_calibre`) |
+| Script 70 : conformité de `risque_calibre.parquet` v2 (colonnes, `transaction_id` unique, splits val et test, risque entre 0 et 1, zones) | Conforme ; zones du test 39 475 / 3 561 / 514 et de la validation 76 642 / 4 044 / 394, identiques à `results/zones.csv` du membre A |
+| Script 80 : arbitre à règles, journal des décisions de la zone grise du test (3 561 lignes, aucune colonne `isFraud`) | Exécuté, résultats en section 4.6 |
 | Script 90 : workflow LangGraph ; zone grise complète en règles seules : décisions, justifications et probabilités identiques au script 80 | Cohérent (vrai), résultats en section 4.7 |
-| Script 90 : routage sur 400 transactions du test (372 zone « autoriser », 6 « bloquer », 22 grise) ; faux LLM valide (200 réponses valides) ; faux LLM invalide (repli sur les règles) | Fonctionne, voir `docs/logs/sortie_90.txt` |
+| Script 90 : routage sur 400 transactions du test (372 zone « autoriser », 5 « bloquer », 23 grise) ; faux LLM valide (200 réponses valides sur 200) ; faux LLM invalide (100 replis sur 100, coût identique aux règles) | Fonctionne, voir `docs/logs/sortie_90.txt` |
 | Script 95 : coût global sur tout le test (zones claires + zone grise) | Résultats en section 4.8 |
 
-Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`, `sortie_90.txt`.
+Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`, `sortie_90.txt`, `sortie_95.txt`.
 
 ## 4. Résultats
 
@@ -50,7 +50,7 @@ Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`
 | Val (steps 501 à 600) | 0,030 | 0,0130 | ≈ 2,3 | 0,005 |
 | Test (steps > 600) | 0,065 | 0,0367 | ≈ 1,8 | 0,007 |
 
-Repère fourni par le membre A pour le comportement seul : PR-AUC test 0,11 et rappel à FPR 1 % de 0.
+Repère fourni par le membre A pour le comportement seul (ancienne version) : PR-AUC test 0,11 et rappel à FPR 1 % de 0.
 À lire : la PR-AUC dépend du taux de fraude, qui passe de 0,21 % (train) à 3,7 % (test). Il faut la comparer au taux de fraude, pas d'un découpage à l'autre.
 
 Features les plus utilisées par le modèle : `dest_age_steps`, `dest_gap_last_in`, `dest_in_amount_past` (variables liées au temps et à l'ancienneté du compte). Les features de réseau (fan-in récent, relais, fraudes connues) sont en bas du classement.
@@ -90,7 +90,7 @@ Hypothèse à vérifier : le saut vient d'un artefact de la simulation, comparab
 
 ### 4.5 Ablation à protocole identique (script 60)
 
-Pourquoi : dans `results/ablation.csv` du membre A, le « comportement seul » (PR-AUC test 0,117) et la fusion (0,604) ne sont pas entraînés avec les mêmes réglages (nombre d'arbres, pondération des classes, lignes d'entraînement). Le script 60 entraîne tous les modèles avec les mêmes lignes (steps 101 à 500), les mêmes hyperparamètres et le même arrêt précoce : les lignes du tableau ne diffèrent que par les variables utilisées. Les variables de comportement sont celles du notebook du membre A, sans les soldes.
+Pourquoi : dans l'ancienne version de `results/ablation.csv` du membre A, le « comportement seul » (PR-AUC test 0,117) et la fusion (0,604) n'étaient pas entraînés avec les mêmes réglages (nombre d'arbres, pondération des classes, lignes d'entraînement). Le script 60 entraîne tous les modèles avec les mêmes lignes (steps 101 à 500), les mêmes hyperparamètres et le même arrêt précoce : les lignes du tableau ne diffèrent que par les variables utilisées. Les variables de comportement sont celles du notebook du membre A, sans les soldes.
 
 | Modèle (même protocole) | Val PR-AUC | Test PR-AUC | Test rappel à FPR 1 % |
 |---|---|---|---|
@@ -109,51 +109,64 @@ Lecture :
 - Le gain ne dépend pas des colonnes qui utilisent les labels : la fusion sans `dest_known_fraud_*` obtient 0,616.
 - Pris seul, le graphe reste faible (0,090) : son apport est complémentaire du comportement.
 - L'heure du jour pèse beaucoup (0,610 → 0,540 sans elle) : variable propre à la simulation, à signaler.
-- Écart avec `results/ablation.csv` du membre A (comportement seul 0,117) : les réglages ne sont pas les mêmes. À discuter avec le membre A pour refaire l'ablation du rapport à protocole identique.
+- Écart avec l'ancien `results/ablation.csv` du membre A (comportement seul 0,117) : les réglages n'étaient pas les mêmes, et le membre A a depuis corrigé la pondération de classe de son agent. À comparer avec la nouvelle version du fichier (`results/ablation.csv`, `results/baseline.csv`, `results/selection_modele.csv`) avant de figer le tableau du rapport.
 
-### 4.6 Arbitre v1 à règles (script 80)
+### 4.6 Arbitre à règles (script 80), sur la version 2 du risque calibré
 
-Zone grise définie par `seuils.json` (c_FP = 1, c_FN = 20, seuil_bas = 1/21 ≈ 0,0476, seuil_haut = 0,5) : validation 3 179 lignes (446 fraudes), test 3 051 lignes (644 fraudes). L'arbitre applique des règles apprises (arbre de profondeur 3) sur la zone grise de la **validation** uniquement, à partir de deux outils calculés sur le passé : historique de l'émetteur et voisinage du destinataire. Il ne lit jamais `isFraud` pour décider. Décision : probabilité estimée < seuil_bas → autoriser ; ≥ seuil_haut → bloquer ; sinon → vérifier.
+Zones définies par `seuils.json` (c_FP = 1, c_FN = 20, seuil_bas = 1/21 ≈ 0,0476, seuil_haut = 0,5) :
+
+| Split | Autoriser | Zone grise | Bloquer |
+|---|---|---|---|
+| Validation | 76 642 (183 fraudes, 0,24 %) | 4 044 (526 fraudes, 13,0 %) | 394 (343 fraudes) |
+| Test | 39 475 (291 fraudes, 0,74 %) | 3 561 (810 fraudes, 22,7 %) | 514 (499 fraudes) |
+
+L'arbitre applique des règles apprises (arbre de profondeur 3) sur la zone grise de la **validation** uniquement, à partir de deux outils calculés sur le passé : historique de l'émetteur et voisinage du destinataire. Il ne lit jamais `isFraud` pour décider. Décision : probabilité estimée < seuil_bas → autoriser ; ≥ seuil_haut → bloquer ; sinon → vérifier.
 
 | Politique sur la zone grise du test | Autorisées | Vérifiées | Bloquées | Fraudes autorisées à tort | Légitimes bloquées | Coût (c_revue = 0,5) |
 |---|---|---|---|---|---|---|
-| Tout vérifier (sans arbitre) | 0 | 3 051 | 0 | 0 | 0 | 1 525,5 |
-| Tout bloquer | 0 | 0 | 3 051 | 0 | 2 407 | 2 407,0 |
-| Arbitre à règles | 214 | 2 734 | 103 | 0 | 27 | 1 394,0 |
+| Tout vérifier (sans arbitre) | 0 | 3 561 | 0 | 0 | 0 | 1 780,5 |
+| Tout bloquer | 0 | 0 | 3 561 | 0 | 2 751 | 2 751,0 |
+| Arbitre à règles | 965 | 2 424 | 172 | 124 | 36 | 3 728,0 |
 
-PR-AUC dans la zone grise : validation (validation croisée) risque seul 0,235 contre arbitre 0,278 ; test risque seul 0,265 contre arbitre 0,350.
-Décisions sur le test : 214 autorisées (0 fraude), 2 734 à vérifier (568 fraudes), 103 bloquées (76 fraudes, 27 légitimes).
+PR-AUC dans la zone grise : validation (validation croisée) risque seul 0,259 contre arbitre 0,315 ; test risque seul 0,363 contre arbitre 0,420.
+Décisions sur le test : 965 autorisées (124 fraudes, 841 légitimes), 2 424 à vérifier (550 fraudes), 172 bloquées (136 fraudes, 36 légitimes).
+Décomposition du coût de l'arbitre : 124 × 20 (fraudes autorisées) + 36 × 1 (légitimes bloquées) + 2 424 × 0,5 (revues) = 3 728.
 
 Lecture et limites :
-- L'arbitre à règles ne tranche que 317 transactions sur 3 051 (environ 10 %) ; le coût baisse d'environ 9 %. Gain modeste, résultat honnête avec les signaux disponibles.
+- **L'arbitre classe mieux mais coûte plus cher.** Sa PR-AUC est meilleure que celle du risque seul, mais son coût en zone grise (3 728) est plus de deux fois celui de « tout vérifier » (1 780,5). Un meilleur classement ne garantit pas un meilleur coût.
+- **Cause principale (dérive).** L'arbre est appris sur la zone grise de la validation (13,0 % de fraudes) et appliqué à celle du test (22,7 %). Parmi les 965 transactions qu'il autorise, 124 sont des fraudes (12,8 %), alors que le seuil d'autorisation est de 4,76 %. Les probabilités estimées sont trop basses sous dérive.
+- **Piste, à tester (non exécutée).** Le seuil d'autorisation `seuil_bas` = c_FP/(c_FP + c_FN) = 1/21 vient d'un modèle de coût sans l'option « vérifier ». Avec une revue à 0,5, autoriser une transaction de probabilité p de fraude coûte 20 × p, contre 0,5 pour la vérifier : l'autorisation n'est préférable que si p < c_revue/c_FN = 0,025. Un seuil d'autorisation de 0,025 découle des coûts seuls, sans regarder le test. Test à faire dans `arbitre_lib.py`, et à discuter avec le membre A pour la zone claire.
 - Le coût d'une revue humaine (0,5) est une hypothèse, cohérente avec `seuil_haut` : à confirmer avec le membre A.
-- Aucune fraude parmi les 214 autorisées, sur un petit effectif : ne pas en faire une garantie.
-- L'arbre est petit et appris sur une seule période ; la dérive (14 % de fraude en zone grise en validation, 21 % en test) rend les probabilités estimées moins fiables sur le test.
-- Version sans LLM (`llm_appele` = faux partout) : la version avec LLM reste à construire.
+- Version sans LLM (`llm_appele` = faux partout) : la version avec le vrai LLM reste à évaluer ; elle sera comparée aux deux références « tout vérifier » (1 780,5) et « arbitre à règles » (3 728) sur les mêmes transactions.
 
 ### 4.7 Workflow LangGraph (script 90)
 
 Graphe : `analyste_comportemental` et `detecteur_graphe` s'exécutent en parallèle à partir du départ ; `evaluateur_risque` attend les deux, lit le risque calibré du membre A et détermine la zone ; un routage conditionnel envoie vers `decision_claire` (seuils) ou `arbitre` (zone grise) ; tout passe par `journal`. Schéma Mermaid : `docs/workflow_langgraph.mmd`. L'arbitre est factorisé dans `scripts/arbitre_lib.py`.
 
-- Zone grise complète du test (3 051 transactions), règles seules : 214 autorisées, 2 734 à vérifier, 103 bloquées, coût 1 394 ; décisions, justifications et probabilités identiques à celles du script 80.
-- Routage vérifié sur 400 transactions du test : 372 en zone « autoriser », 6 en zone « bloquer », 22 en zone grise.
-- Client LLM interchangeable (`--llm aucun | faux | faux_invalide | ollama`). Le LLM n'est appelé qu'en zone grise, à température 0 ; sa réponse doit être un JSON valide (décision autorisée, justification non vide), sinon l'arbitre se replie sur les règles. Le faux LLM valide la plomberie (200 appels, 200 réponses valides) et ne produit aucun résultat à citer ; le faux LLM invalide valide le repli.
+- Zone grise complète du test (3 561 transactions), règles seules : 965 autorisées, 2 424 à vérifier, 172 bloquées, coût 3 728 ; décisions, justifications et probabilités identiques à celles du script 80.
+- Routage vérifié sur 400 transactions du test : 372 en zone « autoriser », 5 en zone « bloquer », 23 en zone grise ; coût 128,5, identique aux règles seules.
+- Client LLM interchangeable (`--llm aucun | faux | faux_invalide | ollama`). Le LLM n'est appelé qu'en zone grise, à température 0 ; sa réponse doit être un JSON valide (décision autorisée, justification non vide), sinon l'arbitre se replie sur les règles. Le faux LLM valide la plomberie (200 appels, 200 réponses valides, 0 repli) et ne produit aucun résultat à citer ; le faux LLM invalide valide le repli (100 appels, 0 réponse valide, 100 replis, coût identique aux règles).
 - Le vrai LLM (Ollama) n'est pas encore testé.
 - Les « outils » (historique de l'émetteur, voisinage du destinataire) sont des consultations de tables calculées à l'avance sur le passé uniquement : leurs résultats sont injectés dans le contexte de l'arbitre, le LLM ne choisit pas quel outil appeler. Variante plus agentique possible : un premier appel où le LLM choisit les outils, puis un second avec leurs résultats.
 
 ### 4.8 Coût global sur tout le test (script 95)
 
-Coût = 20 × fraudes autorisées à tort + 1 × légitimes bloquées + c_revue × revues. Les zones claires sont décidées par les seuils, la zone grise par l'arbitre ; hypothèse c_revue = 0,5 (à confirmer avec le membre A).
+Test : 43 550 transactions, 1 600 fraudes. Coût = 20 × fraudes autorisées à tort + 1 × légitimes bloquées + c_revue × revues. Les zones claires sont décidées par les seuils, la zone grise par l'arbitre ; hypothèse c_revue = 0,5 (à confirmer avec le membre A).
 
 | Politique sur la zone grise | Autorisées | Vérifiées | Bloquées | Fraudes autorisées à tort | Légitimes bloquées | Coût (c_revue = 0,5) |
 |---|---|---|---|---|---|---|
-| Tout vérifier (sans arbitre) | 39 847 | 3 051 | 652 | 372 | 68 | 9 033,5 |
-| Tout bloquer | 39 847 | 0 | 3 703 | 372 | 2 475 | 9 915,0 |
-| Arbitre à règles | 40 061 | 2 734 | 755 | 372 | 95 | 8 902,0 |
+| Tout vérifier (sans arbitre) | 39 475 | 3 561 | 514 | 291 | 15 | 7 615,5 |
+| Tout bloquer | 39 475 | 0 | 4 075 | 291 | 2 766 | 8 586,0 |
+| Arbitre à règles | 40 440 | 2 424 | 686 | 415 | 51 | 9 563,0 |
 
-- Gain de l'arbitre par rapport à « tout vérifier » : 131,5 sur 9 033,5 (1,5 %) à c_revue = 0,5 ; 52,3 sur 8 270,8 (0,6 %) à 0,25 ; 290,0 sur 10 559,0 (2,7 %) à 1,0.
-- Les 372 fraudes autorisées en zone claire (coût 7 440) dominent le coût et ne dépendent pas de l'arbitre : le gain de l'arbitre en zone grise reste marginal à l'échelle du test.
-- La part des fraudes bloquées ou vérifiées est identique pour les trois politiques (0,767), puisque l'arbitre n'autorise aucune fraude en zone grise.
+- Coût selon c_revue (tout vérifier / tout bloquer / arbitre) : 0,25 → 6 725,2 / 8 586,0 / 8 957,0 ; 1,0 → 9 396,0 / 8 586,0 / 10 775,0.
+- **Surcoût de l'arbitre par rapport à « tout vérifier »** : +2 231,8 (+33,2 %) à c_revue = 0,25 ; +1 947,5 (+25,6 %) à 0,5 ; +1 379,0 (+14,7 %) à 1,0. L'arbitre actuel n'est pas rentable (la sortie du script 95 affiche ce surcoût comme un « gain » négatif).
+- Part des fraudes bloquées ou vérifiées : 0,818 pour « tout vérifier » et « tout bloquer », 0,741 pour l'arbitre.
+- Les 291 fraudes autorisées en zone claire (coût 5 820, soit 76 % du coût de « tout vérifier ») ne dépendent pas de l'arbitre. Le seuil bas, calé sur la validation, laisse passer trois fois plus de fraudes en test qu'attendu (0,74 % contre 0,24 % en validation) : levier principal pour la partie dérive et recalibrage du membre A.
+
+### 4.9 Pour mémoire : version 1 du risque calibré (ne pas citer comme résultat)
+
+Avec l'ancienne version (agent comportemental avec pondération de classe), la zone grise du test comptait 3 051 lignes (644 fraudes) et l'arbitre à règles autorisait 214 transactions sans aucune fraude : coût de la zone grise 1 394 contre 1 525,5 pour « tout vérifier » (gain de 9 %), et coût global 8 902,0 contre 9 033,5 (gain de 1,5 %). La correction de l'agent comportemental a retourné ce résultat : l'avantage de l'arbitre dépendait de l'effectif de la zone grise et de la dérive. À mentionner dans le rapport comme test de sensibilité, avec cette réserve : le gain de la version 1 reposait sur une zone grise de 214 autorisations seulement.
 
 ## 5. Constats confirmés
 
@@ -165,6 +178,7 @@ Coût = 20 × fraudes autorisées à tort + 1 × légitimes bloquées + c_revue 
 - [x] Les soldes du destinataire donnent un signal très fort (à traiter en ablation « avec / sans »).
 - [x] Dérive : le volume légitime s'effondre après le step 400.
 - [x] Le graphe est un ensemble d'étoiles : PageRank équivaut au degré entrant et Louvain redonne les composantes connexes (section 6).
+- [x] Avec la version 2 du risque calibré, l'arbitre à règles améliore la PR-AUC en zone grise mais augmente le coût (sections 4.6 et 4.8).
 
 ## 6. Pourquoi PageRank et communautés n'ont pas été ajoutés aux features
 
@@ -196,7 +210,9 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Le diagnostic des soldes du destinataire est un essai unique, non optimisé.
 - Variables propres à la simulation PaySim (heure du jour, soldes) : elles rendent la fraude plus facile à détecter et doivent être traitées en ablation. La colonne `score_comportement_bal` de `behavior_scores.parquet` utilise les soldes de l'émetteur : ne pas l'utiliser dans la fusion ni dans l'arbitre.
 - Les outils de l'arbitre sont des tables précalculées dont les résultats sont injectés dans le contexte (le LLM ne choisit pas l'outil) ; le vrai LLM n'est pas encore évalué.
-- Le gain de l'arbitre en zone grise (1,5 % du coût global à c_revue = 0,5) est marginal : l'essentiel du coût vient des fraudes autorisées en zone claire (372, soit 7 440).
+- **L'arbitre à règles actuel n'est pas rentable** : coût global 9 563 contre 7 615,5 pour « tout vérifier » à c_revue = 0,5 (section 4.8). Il est appris sur la validation et se dégrade sous dérive (13,0 % de fraudes en zone grise en validation, 22,7 % en test). Les résultats de la version 1 (gain de 9 % en zone grise) ne sont plus valables.
+- Les 291 fraudes autorisées en zone claire (coût 5 820) dominent le coût global et ne dépendent pas de l'arbitre : le seuil bas calé sur la validation ne tient pas sous dérive.
+- Le coût d'une revue humaine (0,5) est une hypothèse ; les conclusions sur l'arbitre dépendent de ce paramètre.
 - Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
@@ -204,11 +220,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [ ] Qui traite les soldes du destinataire (`oldbalanceDest`, `newbalanceDest`) ? Le contrat attribue les « soldes » au membre A sans préciser émetteur ou destinataire.
 - [ ] Passage à l'option hybride avec IEEE-CIS pour disposer d'un vrai graphe (cartes, emails, appareils partagés) ?
 - [ ] Le membre A accepte-t-il l'absence de PageRank et de communauté dans le livrable (section 6) ?
-- [ ] Ablation du rapport : la refaire à protocole identique (script 60) plutôt que de comparer des modèles réglés différemment.
+- [ ] Ablation du rapport : la refaire à protocole identique (script 60) plutôt que de comparer des modèles réglés différemment ; comparer avec la nouvelle version de `results/ablation.csv`.
 - [ ] Comment le membre A compte-t-il la décision « verifier » dans sa ligne « fusion + arbitre » (alerte, ou revue humaine à un coût) ? Mon hypothèse : coût de revue 0,5.
-- [ ] Les fichiers `data/*.parquet` semblent suivis par Git dans le dépôt : les retirer du suivi (`git rm --cached`) et les échanger hors GitHub.
+- [x] Fichiers `data/*.parquet` : suivis par Git LFS (décision du membre A), à conserver ainsi ; `graph_features*.parquet` et `decisions_arbitre.parquet` restent non versionnés.
 - [x] Interface entre l'évaluateur (A) et l'arbitre (B) : `risque_calibre.parquet` (`transaction_id`, `split`, `isFraud`, `risque`, `raisons`) et `seuils.json` (c_FP, c_FN, seuil_bas, seuil_haut), vérifiés par le script 70.
-- [ ] Coût d'une revue humaine : 0,5 supposé ; le gain de l'arbitre varie de 0,6 % à 2,7 % selon que c_revue vaut 0,25 ou 1 (section 4.8).
+- [ ] Coût d'une revue humaine : 0,5 supposé ; avec la version 2, l'arbitre est perdant à c_revue = 0,25, 0,5 et 1,0 (section 4.8).
+- [ ] Seuil d'autorisation : `seuil_bas` = 1/21 ne tient pas compte de l'option « vérifier ». Avec c_revue = 0,5, autoriser n'est préférable que si p < 0,025 (section 4.6). Le membre A peut-il recalculer les zones avec ce seuil ?
 
 ## 9. À faire
 
@@ -217,11 +234,11 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Branche `membre-b` : fichiers ajoutés explicitement (jamais `git add .`), commit et push.
 - [x] Ajouter `scripts/50_structure_graphe.py`, `docs/logs/sortie_50.txt`, le README et `requirements.txt` (ligne `igraph`), logs convertis en UTF-8.
 - [x] Script 60 exécuté, section 4.5 remplie, `results/ablation_meme_protocole.csv` produit.
-- [x] `data/risque_calibre.parquet` récupéré et vérifié (script 70).
-- [x] Arbitre à règles (script 80) exécuté, journal `data/decisions_arbitre.parquet` produit.
-- [ ] Envoyer `data/decisions_arbitre.parquet` au membre A avec la précision « version à règles, sans LLM, coût de revue 0,5 supposé ».
-- [ ] Ouvrir la pull request vers la branche principale et la faire relire.
-- [ ] Envoyer le message au membre A avec les résultats et les questions de la section 8.
+- [x] `data/risque_calibre.parquet` (version 2) récupéré et vérifié (script 70).
+- [x] Arbitre à règles (script 80) et coût global (script 95) relancés sur la version 2.
+- [x] Pull requests précédentes fusionnées (#1 et #2).
+- [ ] Envoyer `data/decisions_arbitre.parquet` (version 2) au membre A avec le message de la section 8 : « version à règles, sans LLM, coût de revue 0,5 supposé, arbitre non rentable ».
+- [ ] Commiter et pousser les scripts, logs et résultats de la version 2 (`git add scripts docs results README_membre_B.md`), puis ouvrir la pull request.
 - [ ] Livrer le résultat : le membre A relance les scripts 10, 20 puis 40 de son côté, ou récupère `data/graph_features.parquet` par clé USB.
 
 ### Décisions à deux
@@ -229,18 +246,19 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [ ] Option hybride avec IEEE-CIS : décider (éventuellement avec l'encadrante).
 
 ### S5 et S6 : workflow agentique
-- [ ] Définir avec le membre A le fichier de risque calibré (`transaction_id`, `risque`, raisons principales) et les bornes de la zone grise.
+- [x] Fichier de risque calibré (`transaction_id`, `risque`, `raisons`) et bornes de la zone grise (`seuils.json`) fixés avec le membre A.
 - [x] Workflow LangGraph de bout en bout (script 90, `FraudState`, deux agents en parallèle, évaluateur, routage, arbitre, journal) : cohérent avec le script 80.
 - [x] Arbitre en zone claire et règles en zone grise sans LLM (script 80).
 - [x] Outils de l'arbitre : historique de l'émetteur et voisinage du destinataire (tables précalculées sur le passé, résultats injectés dans le contexte).
-- [ ] Variante plus agentique : le LLM choisit les outils à appeler (premier appel), puis décide (second appel).
 - [x] Client LLM interchangeable avec faux LLM (plomberie) et faux LLM invalide (repli), validés.
-- [ ] Vrai LLM en zone grise : installer Ollama et un modèle, tester `--llm ollama --n 20` (mesurer le temps par appel) puis `--n 300`, avec `--sortie data/decisions_llm.parquet` pour ne pas écraser le journal ; comparer aux règles sur les mêmes transactions.
 - [x] Journal des décisions (une ligne par transaction traitée : zone, décision, justification, outil, appel du LLM, probabilité).
+- [ ] Variante de l'arbitre avec seuil d'autorisation c_revue/c_FN = 0,025 (section 4.6), à présenter comme variante dérivée des coûts.
+- [ ] Vrai LLM en zone grise : installer Ollama et un modèle, tester `--llm ollama --n 20` (mesurer le temps par appel) puis `--n 300`, avec `--sortie data/decisions_llm.parquet` pour ne pas écraser le journal ; comparer aux règles et à « tout vérifier » sur les mêmes transactions.
+- [ ] Variante plus agentique : le LLM choisit les outils à appeler (premier appel), puis décide (second appel). Optionnel.
 - [ ] Tableau final « fusion + arbitre » avec le membre A (coût global : script 95).
 
 ### S7 : tableau de bord et mesures
-- [ ] Interface Streamlit : alertes, détail d'une transaction, décision et justification.
+- [ ] Interface Streamlit ou notebook de démonstration : alertes, détail d'une transaction, décision et justification.
 - [ ] Mesures : taux d'appels du LLM, taux d'escalades humaines, coût total.
 
 ### S8 : rendu

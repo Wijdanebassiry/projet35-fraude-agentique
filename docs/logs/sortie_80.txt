@@ -1,44 +1,44 @@
-﻿zone grise : val 3179 lignes (446 fraudes) | test 3051 lignes (644 fraudes)
+zone grise : val 4044 lignes (526 fraudes) | test 3561 lignes (810 fraudes)
 
 L'arbitre apporte-t-il une information en plus du risque ? (PR-AUC dans la zone grise)
-  validation (validation croisée) : risque seul 0.235 | arbitre 0.278
-  test                            : risque seul 0.265 | arbitre 0.350
+  validation (validation croisée) : risque seul 0.259 | arbitre 0.315
+  test                            : risque seul 0.363 | arbitre 0.420
 
 Décisions de l'arbitre sur la zone grise du test :
            légitimes  fraudes
 decision                     
-autoriser        214        0
-verifier        2166      568
-bloquer           27       76
+autoriser        841      124
+verifier        1874      550
+bloquer           36      136
 
 Comparaison sur la zone grise du test (coût = 20·fraudes autorisées + 1·légitimes bloquées + 0.5·revues) :
                  politique zone grise  autorisées  vérifiées  bloquées  fraudes autorisées à tort  légitimes bloquées  coût zone grise (c_revue=0.5)
-grise -> tout vérifier (sans arbitre)           0       3051         0                          0                   0                         1525.5
-                grise -> tout bloquer           0          0      3051                          0                2407                         2407.0
-            grise -> arbitre à règles         214       2734       103                          0                  27                         1394.0
+grise -> tout vérifier (sans arbitre)           0       3561         0                          0                   0                         1780.5
+                grise -> tout bloquer           0          0      3561                          0                2751                         2751.0
+            grise -> arbitre à règles         965       2424       172                        124                  36                         3728.0
 
 Règles apprises (arbre sur la validation) :
 |--- risque <= 0.18
-|   |--- dest_gap_last_in <= 33.50
-|   |   |--- hour <= 9.50
+|   |--- risque <= 0.10
+|   |   |--- hour <= 18.50
 |   |   |   |--- class: 0
-|   |   |--- hour >  9.50
+|   |   |--- hour >  18.50
 |   |   |   |--- class: 0
-|   |--- dest_gap_last_in >  33.50
-|   |   |--- is_transfer <= 0.50
+|   |--- risque >  0.10
+|   |   |--- hour <= 17.50
 |   |   |   |--- class: 0
-|   |   |--- is_transfer >  0.50
+|   |   |--- hour >  17.50
 |   |   |   |--- class: 0
 |--- risque >  0.18
-|   |--- log_amount <= 13.10
-|   |   |--- dest_in_amount_past <= 81510.29
+|   |--- log_amount <= 12.97
+|   |   |--- dest_in_amount_past <= 19129.27
 |   |   |   |--- class: 0
-|   |   |--- dest_in_amount_past >  81510.29
+|   |   |--- dest_in_amount_past >  19129.27
 |   |   |   |--- class: 0
-|   |--- log_amount >  13.10
-|   |   |--- log_amount <= 14.63
+|   |--- log_amount >  12.97
+|   |   |--- risque <= 0.25
+|   |   |   |--- class: 0
+|   |   |--- risque >  0.25
 |   |   |   |--- class: 1
-|   |   |--- log_amount >  14.63
-|   |   |   |--- class: 0
 
 écrit : data/decisions_arbitre.parquet et results/arbitre_regles_metriques.csv
