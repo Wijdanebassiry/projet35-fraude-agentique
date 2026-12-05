@@ -1,4 +1,4 @@
 politique zone grise,autorisées,vérifiées,bloquées,fraudes autorisées à tort,légitimes bloquées,coût zone grise (c_revue=0.5)
-grise -> tout vérifier (sans arbitre),0,3051,0,0,0,1525.5
-grise -> tout bloquer,0,0,3051,0,2407,2407.0
-grise -> arbitre à règles,214,2734,103,0,27,1394.0
+grise -> tout vérifier (sans arbitre),0,3561,0,0,0,1780.5
+grise -> tout bloquer,0,0,3561,0,2751,2751.0
+grise -> arbitre à règles,965,2424,172,124,36,3728.0
