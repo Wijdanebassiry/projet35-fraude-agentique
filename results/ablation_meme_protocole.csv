@@ -1,0 +1,8 @@
+modèle,val PR-AUC,test PR-AUC,test rappel@FPR1%,arbres
+comportement seul,0.368,0.469,0.374,37
+"comportement seul, sans l'heure",0.274,0.367,0.279,161
+graphe seul (11 colonnes),0.036,0.09,0.007,83
+comportement + score_graphe,0.514,0.585,0.471,185
+fusion : comportement + graphe,0.556,0.61,0.482,315
+fusion sans colonnes dest_known_fraud_*,0.555,0.616,0.483,410
+fusion sans l'heure,0.401,0.54,0.415,297
