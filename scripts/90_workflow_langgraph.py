@@ -35,6 +35,7 @@ ap.add_argument("--n", type=int, default=0, help="taille de l'échantillon (0 = 
 ap.add_argument("--toutes-zones", action="store_true", help="échantillon pris sur tout le test, pas seulement la zone grise")
 ap.add_argument("--modele", default="qwen2.5:3b", help="modèle Ollama")
 ap.add_argument("--sortie", default="data/decisions_workflow.parquet")
+ap.add_argument("--sans-suggestion", action="store_true", help="le prompt ne contient pas la décision suggérée par les règles")
 args = ap.parse_args()
 
 # ------------------------------------------------------------------ données et outils
@@ -122,7 +123,7 @@ def construire_prompt(st, p, dec_regles):
         f"{g['dest_in_count_24']:.0f} réceptions sur 24 steps, ancienneté {g['dest_age_steps']:.0f} steps, "
         f"{g['dest_out_count_past']:.0f} envois passés\n"
         f"- principales raisons du modèle de risque : {st['raisons']}\n"
-        f"- estimation des règles statistiques : probabilité de fraude {p:.2f}, décision suggérée « {dec_regles} »\n\n"
+        f"- estimation des règles statistiques : probabilité de fraude {p:.2f}{'' if args.sans_suggestion else f', décision suggérée « {dec_regles} »'}\n\n"
         "Décide : autoriser, verifier (escalade humaine) ou bloquer. "
         'Réponds uniquement par un JSON : {"decision": "autoriser|verifier|bloquer", "justification": "une ou deux phrases"}.')
 
@@ -225,7 +226,7 @@ base = test if args.toutes_zones else test[test["zone"] == "zone_grise"]
 ids = base["transaction_id"].to_numpy()
 if args.n > 0:                                                # tirage au hasard, sans regarder les labels
     ids = np.random.default_rng(0).choice(ids, size=min(args.n, len(ids)), replace=False)
-print(f"{len(ids)} transactions ; LLM : {args.llm}")
+print(f"{len(ids)} transactions ; LLM : {args.llm}" + (" (sans décision suggérée)" if args.sans_suggestion else ""))
 debut = time.time()
 for k, tid in enumerate(ids, 1):
     APP.invoke({"transaction_id": int(tid)})
