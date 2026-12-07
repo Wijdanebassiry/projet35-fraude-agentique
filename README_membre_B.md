@@ -28,10 +28,11 @@ projet35-fraude-agentique/
 ├── results/
 │   ├── ablation.csv, baseline.csv,
 │   │   derive.csv, selection_modele.csv,
-│   │   zones.csv                          fournis par A
+│   │   seuil_bas.csv, zones.csv           fournis par A
 │   ├── ablation_meme_protocole.csv        généré par le script 60
 │   ├── arbitre_regles_metriques.csv       généré par le script 80
-│   └── cout_global.csv                    généré par le script 95
+│   ├── cout_global.csv                    généré par le script 95
+│   └── llm_analyse.csv                    généré par le script 100
 ├── exploration.ipynb                      notebook du membre A
 └── scripts/
     ├── 10_features_destinataire.py
@@ -44,7 +45,8 @@ projet35-fraude-agentique/
     ├── 80_arbitre_regles.py
     ├── arbitre_lib.py                     brique commune de l'arbitre
     ├── 90_workflow_langgraph.py
-    └── 95_cout_global.py
+    ├── 95_cout_global.py
+    └── 100_analyse_llm.py                 compare LLM, règles, « tout vérifier »
 ```
 
 ## Récupérer les données (Git LFS)
@@ -71,6 +73,8 @@ python scripts/70_verifier_risque.py                # conformité de risque_cali
 python scripts/80_arbitre_regles.py                 # arbitre à règles + journal de la zone grise
 python scripts/90_workflow_langgraph.py             # workflow LangGraph (--llm faux : test de plomberie uniquement)
 python scripts/95_cout_global.py                    # coût global sur tout le test
+python scripts/90_workflow_langgraph.py --llm ollama --n 100 --sortie data/decisions_llm.parquet   # demande Ollama et qwen2.5:3b
+python scripts/100_analyse_llm.py data/decisions_llm.parquet --nom llm_avec_suggestion
 ```
 
 ## Règles anti-fuite appliquées
@@ -90,28 +94,28 @@ python scripts/95_cout_global.py                    # coût global sur tout le t
 
 Pris seul, le graphe est faible. Son apport en combinaison avec le comportement est mesuré à protocole identique dans `results/ablation_meme_protocole.csv` (script 60) : comportement seul 0,469 de PR-AUC en test, fusion 0,610 ; voir `docs/journal_B.md`, section 4.5.
 
-## Arbitre et coût global (version 2 de `risque_calibre.parquet`)
+## Arbitre et coût global (seuils dérivés des coûts)
 
-Zones du test (seuils de `data/seuils.json`) : autoriser 39 475 (291 fraudes), zone grise 3 561 (810 fraudes), bloquer 514 (499 fraudes). Coût = 20 × fraudes autorisées à tort + 1 × légitimes bloquées + 0,5 × revues (0,5 est une hypothèse à confirmer).
+Seuils de `data/seuils.json` : seuil_bas = c_rev / c_FN = 0,025, seuil_haut = 0,5 (c_FP = 1, c_FN = 20, c_rev = 0,5, hypothèse confirmée). Zones du test : autoriser 39 456 (289 fraudes), zone grise 3 580 (812 fraudes), bloquer 514 (499 fraudes). Coût = 20 × fraudes autorisées à tort + 1 × légitimes bloquées + 0,5 × revues.
 
 | Politique sur la zone grise | Coût en zone grise | Coût global sur le test |
 |---|---|---|
-| Tout vérifier | 1 780,5 | 7 615,5 |
-| Tout bloquer | 2 751,0 | 8 586,0 |
-| Arbitre à règles | 3 728,0 | 9 563,0 |
+| Tout vérifier | 1 790,0 | 7 585,0 |
+| Tout bloquer | 2 768,0 | 8 563,0 |
+| Arbitre à règles | 1 740,0 | 7 535,0 |
 
-L'arbitre à règles améliore la PR-AUC en zone grise (0,363 → 0,420) mais n'est pas rentable : il autorise 965 transactions dont 124 fraudes, car l'arbre est appris sur la validation et se dégrade sous dérive. Les 291 fraudes autorisées en zone claire (coût 5 820) dominent le coût global et ne dépendent pas de l'arbitre. Détails : `docs/journal_B.md`, sections 4.6 à 4.9.
+L'arbitre à règles classe mieux la zone grise (PR-AUC 0,363 → 0,420) mais n'autorise rien : il se contente de bloquer directement 172 transactions (79 % de fraudes), pour un gain de 0,7 % du coût global. Les 289 fraudes autorisées en zone claire (coût 5 780) dominent le coût et ne dépendent pas de l'arbitre. Avec le seuil précédent (0,0476) l'arbitre perdait de l'argent : sensibilité à la dérive et à la version du risque calibré, voir `docs/journal_B.md`, sections 4.6 à 4.9.
 
 ## Limites connues
 - Sur PaySim, le graphe est un ensemble d'étoiles (script 50) : PageRank et Louvain n'apportent rien de plus que le degré entrant.
 - Les taux de fraude diffèrent fortement entre train, val et test (dérive) : comparer les métriques à la prévalence.
 - Les labels « connus avec retard » de val et test proviennent d'autres lignes de val et test (cohérent avec le contrat, à mentionner dans le rapport).
 - Variables propres à la simulation PaySim : l'heure du jour (le trafic légitime suit un cycle jour/nuit alors que la fraude non) et les soldes rendent la fraude plus facile à détecter ; elles doivent être traitées en ablation.
-- L'arbitre à règles est sensible à la dérive et à la version du risque calibré : avec la version 1 il battait « tout vérifier », avec la version 2 il perd (journal, section 4.9).
+- L'arbitre à règles est sensible à la dérive, à la version du risque calibré et au seuil : son résultat a changé avec chaque version (journal, section 4.9). Avec les seuils dérivés des coûts, son gain est très faible.
 
 ## Workflow agentique (script 90)
-Agents comportemental et graphe en parallèle, évaluateur de risque (risque calibré du membre A), routage zone claire / zone grise, arbitre (règles + outils, LLM optionnel, repli sur les règles si la réponse est invalide), journal. Les outils sont des tables calculées sur le passé dont les résultats sont injectés dans le contexte. Le vrai LLM (Ollama) n'est pas encore évalué ; le faux LLM ne sert qu'à tester la plomberie.
+Agents comportemental et graphe en parallèle, évaluateur de risque (risque calibré du membre A), routage zone claire / zone grise, arbitre (règles + outils, LLM optionnel, repli sur les règles si la réponse est invalide), journal. Les outils sont des tables calculées sur le passé dont les résultats sont injectés dans le contexte. Le vrai LLM (Ollama, qwen2.5:3b) a été évalué sur 100 transactions de la zone grise, avec et sans la décision suggérée par les règles : il répond « vérifier » 100 fois sur 100 (coût 50,0, comme « tout vérifier », contre 49,0 pour les règles), à environ 21 s par transaction sur CPU. Résultat exploratoire négatif, détaillé dans `docs/journal_B.md`, section 4.10. Le faux LLM sert à tester la plomberie, et le repli sur les règles est validé.
 
 ## À venir
-Vrai LLM sur un échantillon de la zone grise (comparé aux règles et à « tout vérifier » sur les mêmes transactions), variante de l'arbitre avec seuil d'autorisation dérivé des coûts, tableau de bord Streamlit ou notebook de démonstration.
+Notebook de démonstration (alertes, décision et justification), tableau final avec le membre A, rapport.
 Neo4j reste optionnel : garder le fichier `docker-compose.yml` local s'il est récupéré, sans mot de passe en clair.
