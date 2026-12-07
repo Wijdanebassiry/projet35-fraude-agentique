@@ -1,59 +1,59 @@
 === 1. routage, 400 transactions toutes zones
 400 transactions ; LLM : aucun
-journal écrit : data\test_routage.parquet (5 s)
+journal écrit : data\test_routage.parquet (3 s)
 zones : {'autoriser': 372, 'zone_grise': 23, 'bloquer': 5} | modes : {'seuils': 377, 'regles': 23}
 
 Décisions du workflow :
            légitimes  fraudes
 decision                     
-autoriser        373        6
-verifier          12        3
+autoriser        367        5
+verifier          18        4
 bloquer            1        5
-coût (c_revue=0.5) : workflow 128.5 | règles seules 128.5
+coût (c_revue=0.5) : workflow 112.0 | règles seules 112.0
 === 2. zone grise complete, regles seules
-3561 transactions ; LLM : aucun
-  500/3561 traitées (8 s)
-  1000/3561 traitées (15 s)
-  1500/3561 traitées (21 s)
-  2000/3561 traitées (28 s)
-  2500/3561 traitées (35 s)
-  3000/3561 traitées (42 s)
-  3500/3561 traitées (49 s)
-journal écrit : data/decisions_workflow.parquet (49 s)
-zones : {'zone_grise': 3561} | modes : {'regles': 3561}
+3580 transactions ; LLM : aucun
+  500/3580 traitées (7 s)
+  1000/3580 traitées (13 s)
+  1500/3580 traitées (20 s)
+  2000/3580 traitées (27 s)
+  2500/3580 traitées (33 s)
+  3000/3580 traitées (40 s)
+  3500/3580 traitées (47 s)
+journal écrit : data/decisions_workflow.parquet (48 s)
+zones : {'zone_grise': 3580} | modes : {'regles': 3580}
 
 Décisions du workflow :
            légitimes  fraudes
 decision                     
-autoriser        841      124
-verifier        1874      550
+autoriser          0        0
+verifier        2732      676
 bloquer           36      136
-coût (c_revue=0.5) : workflow 3728.0 | règles seules 3728.0
+coût (c_revue=0.5) : workflow 1740.0 | règles seules 1740.0
 
 Cohérence avec le script 80 (décisions, justifications, probabilités identiques) : True
 === 3. test de plomberie avec un FAUX LLM, aucun resultat a citer
 200 transactions ; LLM : faux
-journal écrit : data\test_faux_llm.parquet (5 s)
+journal écrit : data\test_faux_llm.parquet (3 s)
 zones : {'zone_grise': 200} | modes : {'llm:faux': 200}
 
 Décisions du workflow :
            légitimes  fraudes
 decision                     
-autoriser         47        7
-verifier         112       24
-bloquer            2        8
-coût (c_revue=0.5) : workflow 210.0 | règles seules 210.0
+autoriser          0        0
+verifier         154       40
+bloquer            0        6
+coût (c_revue=0.5) : workflow 97.0 | règles seules 97.0
 LLM : 200 appels, 200 réponses valides, 0 replis sur les règles
 === 4. test du repli, reponses inexploitables
 100 transactions ; LLM : faux_invalide
-journal écrit : data\test_repli.parquet (3 s)
+journal écrit : data\test_repli.parquet (2 s)
 zones : {'zone_grise': 100} | modes : {'regles(repli)': 100}
 
 Décisions du workflow :
            légitimes  fraudes
 decision                     
-autoriser         20        2
-verifier          61       12
-bloquer            1        4
-coût (c_revue=0.5) : workflow 77.5 | règles seules 77.5
+autoriser          0        0
+verifier          79       19
+bloquer            0        2
+coût (c_revue=0.5) : workflow 49.0 | règles seules 49.0
 LLM : 100 appels, 0 réponses valides, 100 replis sur les règles

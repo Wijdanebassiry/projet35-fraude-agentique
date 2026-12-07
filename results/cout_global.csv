@@ -1,4 +1,4 @@
 politique,autorisées,vérifiées,bloquées,fraudes autorisées à tort,légitimes bloquées,part des fraudes bloquées ou vérifiées,coût (c_revue=0.25),coût (c_revue=0.5),coût (c_revue=1.0)
-grise -> tout vérifier,39475,3561,514,291,15,0.818,6725.2,7615.5,9396.0
-grise -> tout bloquer,39475,0,4075,291,2766,0.818,8586.0,8586.0,8586.0
-grise -> arbitre à règles,40440,2424,686,415,51,0.741,8957.0,9563.0,10775.0
+grise -> tout vérifier,39456,3580,514,289,15,0.819,6690.0,7585.0,9375.0
+grise -> tout bloquer,39456,0,4094,289,2783,0.819,8563.0,8563.0,8563.0
+grise -> arbitre à règles,39456,3408,686,289,51,0.819,6683.0,7535.0,9239.0
