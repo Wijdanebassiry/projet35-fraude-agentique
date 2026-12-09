@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 07/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire.
+Dernière mise à jour : 09/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -39,8 +39,10 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 95 : coût global sur tout le test (zones claires + zone grise) | Résultats en section 4.8 |
 | Script 90 avec le vrai LLM (`--llm ollama`, qwen2.5:3b) sur 100 transactions de la zone grise, avec puis sans la décision suggérée par les règles | 100 appels, 100 réponses valides, 0 repli dans les deux conditions ; voir section 4.10 |
 | Script 100 : comparaison du LLM, des règles, de « tout vérifier » et de « tout bloquer » sur les mêmes transactions | Exécuté pour les deux conditions, voir section 4.10 |
+| Démonstration `demo_membre_B.py` / `demo_membre_B.ipynb` (lit les résultats déjà calculés, aucun recalcul lourd) | Exécutée, chiffres identiques à ceux du journal ; sortie dans `docs/logs/sortie_demo.txt` |
+| Script 110 : tableau de bord HTML autonome `results/dashboard_fraude.html` | Généré et ouvert dans un navigateur : indicateurs, workflow, alertes avec détail, coûts, essai du LLM, apport du graphe |
 
-Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`, `sortie_90.txt`, `sortie_95.txt`, `sortie_100_llm.txt`, `sortie_100_llm_sans_sugg.txt`, `sortie_100_analyse_A.txt`, `sortie_100_analyse_B.txt`.
+Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`, `sortie_90.txt`, `sortie_95.txt`, `sortie_100_llm.txt`, `sortie_100_llm_sans_sugg.txt`, `sortie_100_analyse_A.txt`, `sortie_100_analyse_B.txt`, `sortie_demo.txt`.
 
 ## 4. Résultats
 
@@ -163,6 +165,7 @@ Test : 43 550 transactions, 1 600 fraudes. Coût = 20 × fraudes autorisées à 
 
 - Coût selon c_revue (tout vérifier / tout bloquer / arbitre) : 0,25 → 6 690,0 / 8 563,0 / 6 683,0 ; 1,0 → 9 375,0 / 8 563,0 / 9 239,0.
 - **Gain de l'arbitre par rapport à « tout vérifier »** : 7,0 sur 6 690,0 (0,1 %) à c_revue = 0,25 ; 50,0 sur 7 585,0 (0,7 %) à 0,5 ; 136,0 sur 9 375,0 (1,5 %) à 1,0. Gain très faible.
+- **À c_revue = 1,0, « tout bloquer » est la politique la moins chère** (8 563, contre 9 239 pour l'arbitre et 9 375 pour « tout vérifier ») : quand la revue humaine coûte autant qu'un blocage à tort, bloquer vaut mieux que relire. À écrire comme sensibilité à l'hypothèse sur c_revue.
 - Part des fraudes bloquées ou vérifiées : 0,819 pour les trois politiques, puisque l'arbitre n'autorise aucune fraude en zone grise.
 - **Les 289 fraudes autorisées en zone claire (coût 5 780, soit 76 % du coût de « tout vérifier ») ne dépendent pas de l'arbitre.** Le passage de `seuil_bas` de 0,0476 à 0,025 n'a déplacé que 19 transactions et 2 fraudes du test vers la zone grise (zone « autoriser » de 39 475 à 39 456 transactions, de 291 à 289 fraudes). Le problème n'est donc pas le seuil mais la calibration sous dérive : 0,24 % de fraudes en zone « autoriser » en validation contre 0,73 % en test. Levier principal pour la partie dérive et recalibrage du membre A.
 
@@ -198,6 +201,13 @@ Protocole fixé avant les runs : 100 transactions tirées au hasard dans la zone
 - **Latence** : 2 194 s (condition A) et 2 052 s (condition B) pour 100 appels, soit environ 21 s par transaction sur CPU. Extrapolé à toute la zone grise du test (3 580 transactions), environ 21 h : le LLM n'est pas utilisable sur toute la zone grise avec ce matériel. Taux d'appels du LLM : 100 % de la zone grise (soit environ 8,2 % des transactions du test d'après la taille de la zone, calcul non mesuré directement). Escalades humaines (« vérifier ») : 100 % des 100 transactions avec le LLM, 98 % avec les règles.
 
 Limites de cette évaluation : un seul modèle (3 milliards de paramètres, quantifié), un seul prompt, 100 transactions et 21 fraudes, un seul run. Résultat exploratoire négatif, à ne pas généraliser à d'autres modèles. L'apport possible du LLM est l'explication en langage naturel (tableau de bord), pas la décision.
+
+### 4.11 Démonstration et tableau de bord
+
+- **Démonstration** (`demo_membre_B.py`, version console, et `demo_membre_B.ipynb`, version notebook) : elle lit les résultats déjà calculés (`data/`, `results/`) et montre le workflow, les zones et la dérive, les alertes, le détail de quatre décisions types (fraude bloquée, légitime bloquée à tort, fraude et légitime envoyées en revue), les coûts, l'essai du LLM, l'ablation du graphe et les limites. Les labels ne sont affichés qu'en évaluation.
+- **Tableau de bord** (`scripts/110_dashboard_html.py` → `results/dashboard_fraude.html`) : un seul fichier HTML autonome (HTML, CSS et JavaScript, sans dépendance, fonctionne hors connexion). Cinq onglets : vue d'ensemble (indicateurs, schéma du workflow, répartition par zone, dérive), alertes et décisions (3 580 transactions de la zone grise, filtres, tri, recherche, détail d'une décision avec risque, raisons du membre A, probabilité et justification de l'arbitre, décision du LLM si disponible), coûts (graphique par zone pour c_revue = 0,25, 0,5 et 1,0), essai du LLM, apport du graphe. La vérité terrain n'apparaît qu'avec la case « mode évaluation ».
+- **Choix par rapport au plan** : le plan prévoyait une interface Streamlit. Une interface web autonome a été préférée pour fonctionner hors connexion et éviter les problèmes d'installation sur Python 3.14. Le contenu demandé par le plan est couvert : alertes, explications (raisons de A), décision et justification de l'arbitre, taux d'appels du LLM et escalades humaines.
+- **Limite** : les deux outils présentent des résultats déjà calculés ; ils ne classent pas de nouvelles transactions en direct.
 
 ## 5. Constats confirmés
 
@@ -246,6 +256,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Les 289 fraudes autorisées en zone claire (coût 5 780, 76 % du coût global) dominent le coût et ne dépendent pas de l'arbitre : le seuil bas, même abaissé à 0,025, ne tient pas sous dérive (0,24 % de fraudes en zone « autoriser » en validation, 0,73 % en test).
 - Le coût d'une revue humaine (0,5) est une hypothèse du projet, confirmée par le membre A comme telle ; la revue est supposée correcte. Les conclusions sur l'arbitre dépendent de ce paramètre.
 - Évaluation du LLM exploratoire : un seul modèle de 3 milliards de paramètres sur CPU, un seul prompt, 100 transactions (21 fraudes), un seul run ; latence d'environ 21 s par transaction, qui interdit un usage sur toute la zone grise avec ce matériel.
+- Le tableau de bord et la démonstration affichent des résultats déjà calculés : ils ne traitent pas de nouvelles transactions en direct, et l'interface est un fichier HTML autonome plutôt que Streamlit.
 - Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
@@ -273,7 +284,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [ ] Variante où le LLM choisit lui-même les outils : abandonnée (le LLM ne bat pas les règles, et la latence interdit des appels supplémentaires). À citer comme perspective.
 
 ### Démonstration et mesures
-- [ ] Notebook de démonstration (ou Streamlit) : alertes, détail d'une transaction, décision et justification de l'arbitre ; utiliser les justifications du LLM comme explications.
+- [x] Démonstration (console et notebook) et tableau de bord HTML autonome (section 4.11).
 - [x] Mesures : taux d'appels du LLM (100 % de la zone grise, environ 8,2 % des transactions du test), escalades humaines (100 % avec le LLM, 98 % avec les règles sur l'échantillon), coût, latence (section 4.10).
 - [ ] Tableau final « fusion + arbitre » avec le membre A (coût global : script 95).
 
@@ -295,5 +306,8 @@ python scripts/70_verifier_risque.py
 python scripts/80_arbitre_regles.py
 python scripts/90_workflow_langgraph.py
 python scripts/95_cout_global.py
+python scripts/100_analyse_llm.py data/decisions_llm.parquet --nom llm_avec_suggestion   # après un run du script 90 avec --llm ollama
+python scripts/110_dashboard_html.py        # puis ouvrir results/dashboard_fraude.html
+python demo_membre_B.py                      # démonstration en console
 ```
 (le script 50 demande `igraph` : `pip install igraph`)

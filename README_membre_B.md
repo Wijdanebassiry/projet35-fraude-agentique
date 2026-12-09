@@ -32,7 +32,11 @@ projet35-fraude-agentique/
 │   ├── ablation_meme_protocole.csv        généré par le script 60
 │   ├── arbitre_regles_metriques.csv       généré par le script 80
 │   ├── cout_global.csv                    généré par le script 95
-│   └── llm_analyse.csv                    généré par le script 100
+│   ├── llm_analyse.csv                    généré par le script 100
+│   ├── dashboard_fraude.html              tableau de bord autonome, généré par le script 110
+│   └── demo_couts.png                     graphique de la démonstration
+├── demo_membre_B.py                       démonstration en console (lit les résultats)
+├── demo_membre_B.ipynb                    même démonstration en notebook
 ├── exploration.ipynb                      notebook du membre A
 └── scripts/
     ├── 10_features_destinataire.py
@@ -46,7 +50,8 @@ projet35-fraude-agentique/
     ├── arbitre_lib.py                     brique commune de l'arbitre
     ├── 90_workflow_langgraph.py
     ├── 95_cout_global.py
-    └── 100_analyse_llm.py                 compare LLM, règles, « tout vérifier »
+    ├── 100_analyse_llm.py                 compare LLM, règles, « tout vérifier »
+    └── 110_dashboard_html.py              tableau de bord HTML autonome
 ```
 
 ## Récupérer les données (Git LFS)
@@ -75,6 +80,8 @@ python scripts/90_workflow_langgraph.py             # workflow LangGraph (--llm 
 python scripts/95_cout_global.py                    # coût global sur tout le test
 python scripts/90_workflow_langgraph.py --llm ollama --n 100 --sortie data/decisions_llm.parquet   # demande Ollama et qwen2.5:3b
 python scripts/100_analyse_llm.py data/decisions_llm.parquet --nom llm_avec_suggestion
+python scripts/110_dashboard_html.py                # tableau de bord : ouvrir ensuite results/dashboard_fraude.html
+python demo_membre_B.py                             # démonstration en console
 ```
 
 ## Règles anti-fuite appliquées
@@ -116,6 +123,11 @@ L'arbitre à règles classe mieux la zone grise (PR-AUC 0,363 → 0,420) mais n'
 ## Workflow agentique (script 90)
 Agents comportemental et graphe en parallèle, évaluateur de risque (risque calibré du membre A), routage zone claire / zone grise, arbitre (règles + outils, LLM optionnel, repli sur les règles si la réponse est invalide), journal. Les outils sont des tables calculées sur le passé dont les résultats sont injectés dans le contexte. Le vrai LLM (Ollama, qwen2.5:3b) a été évalué sur 100 transactions de la zone grise, avec et sans la décision suggérée par les règles : il répond « vérifier » 100 fois sur 100 (coût 50,0, comme « tout vérifier », contre 49,0 pour les règles), à environ 21 s par transaction sur CPU. Résultat exploratoire négatif, détaillé dans `docs/journal_B.md`, section 4.10. Le faux LLM sert à tester la plomberie, et le repli sur les règles est validé.
 
+## Démonstration
+- **Tableau de bord visuel** : `python scripts/110_dashboard_html.py`, puis ouvrir `results/dashboard_fraude.html` dans un navigateur (fichier autonome, sans installation, fonctionne hors connexion). Onglets : vue d'ensemble, alertes et décisions (détail d'une décision), coûts, essai du LLM, apport du graphe.
+- **Démonstration en console ou notebook** : `python demo_membre_B.py` ou `demo_membre_B.ipynb`.
+Ces outils affichent des résultats déjà calculés ; les labels n'apparaissent qu'en « mode évaluation ».
+
 ## À venir
-Notebook de démonstration (alertes, décision et justification), tableau final avec le membre A, rapport.
+Tableau final de résultats avec le membre A, rapport, relecture croisée.
 Neo4j reste optionnel : garder le fichier `docker-compose.yml` local s'il est récupéré, sans mot de passe en clair.

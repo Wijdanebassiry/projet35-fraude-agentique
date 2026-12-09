@@ -1,0 +1,193 @@
+
+# Démonstration : système multi-agents de détection de fraude (membre B)
+
+Projet 35, PaySim. Ce notebook **ne recalcule rien de lourd** : il lit les résultats déjà produits par les scripts (`data/`, `results/`) et montre le système tel qu'il fonctionne :
+
+1. le workflow et les zones de décision ;
+2. les alertes et le détail d'une décision (risque, raisons, arbitre, justification) ;
+3. les coûts de chaque politique ;
+4. l'essai du vrai LLM et ses limites.
+
+Les labels (`isFraud`) ne sont affichés qu'à titre d'évaluation : le système ne les lit jamais pour décider.
+
+
+## 0. Chargement
+
+Seuils : autoriser si risque < 0.025, bloquer si risque >= 0.5, zone grise entre les deux
+Coûts : fraude autorisée à tort = 20, légitime bloquée = 1, revue humaine = 0.5
+Test : 43550 transactions ; zone grise : 3580 ; échantillon du vrai LLM : 100
+
+## 1. Le système
+
+```
+        transaction
+        /          \
+ analyste_comportemental   detecteur_graphe      (en parallèle)
+        \          /
+        evaluateur_risque   -> risque calibré (membre A) et zone
+        /                \
+ zone claire            zone grise
+ (seuils)               arbitre : règles + outils (historique de l'émetteur,
+        \                voisinage du destinataire), LLM optionnel,
+         \               repli sur les règles si la réponse est invalide
+          \             /
+            journal des décisions
+```
+
+Décisions possibles : **autoriser**, **vérifier** (revue humaine, coût 0,5) ou **bloquer**. Le schéma exact généré par LangGraph est dans `docs/workflow_langgraph.mmd`.
+
+
+## 2. Zones de décision sur le test
+
+La zone grise est celle où l'arbitre travaille. Remarque importante : le taux de fraude de chaque zone **n'est pas stable** entre validation et test (dérive).
+
+Zones du test :
+  split        zone      n  fraudes  part_%  taux de fraude (%)
+0  test   autoriser  39456      289    90.6                0.73
+1  test     bloquer    514      499     1.2               97.08
+2  test  zone_grise   3580      812     8.2               22.68
+Taux de fraude (%) par zone, validation contre test :
+split        test    val
+zone                    
+autoriser    0.73   0.24
+bloquer     97.08  87.06
+zone_grise  22.68  12.93
+
+## 3. Les alertes
+
+Vue d'un analyste : les transactions de la zone grise que l'arbitre bloque, puis celles qu'il envoie en revue humaine (les plus risquées d'abord).
+
+Bloquées par l'arbitre :
+                step      type      amount  risque  p_arbitre decision
+transaction_id                                                        
+6259725          601  CASH_OUT   619886.35   0.284      0.723  bloquer
+6259921          603  CASH_OUT  1263340.66   0.429      0.723  bloquer
+6260922          608  TRANSFER   429108.02   0.429      0.723  bloquer
+6262278          611  CASH_OUT  1418168.85   0.297      0.723  bloquer
+6262654          612  CASH_OUT  1023189.90   0.297      0.723  bloquer
+6262825          612  CASH_OUT  2082884.49   0.460      0.723  bloquer
+6264961          613  CASH_OUT   980310.00   0.284      0.723  bloquer
+6264969          613  CASH_OUT  1005365.24   0.284      0.723  bloquer
+Envoyées en revue humaine :
+                step      type     amount  risque  p_arbitre  decision
+transaction_id                                                        
+6260700          608  TRANSFER   21667.90    0.46      0.300  verifier
+6272960          626  TRANSFER   32382.31    0.46      0.300  verifier
+6272958          626  TRANSFER   44577.32    0.46      0.300  verifier
+6281785          650  TRANSFER   50523.78    0.46      0.300  verifier
+6296656          675  CASH_OUT  138557.11    0.46      0.098  verifier
+6272967          628  CASH_OUT   99165.12    0.46      0.098  verifier
+6362356          722  TRANSFER   59263.88    0.46      0.300  verifier
+6296626          674  TRANSFER  306505.03    0.46      0.300  verifier
+Au total sur la zone grise du test : {'verifier': 3408, 'bloquer': 172}
+
+Remarque : plusieurs transactions ont exactement le même risque calibré (par exemple 0,46) et la même probabilité d'arbitre. Le risque calibré prend des valeurs par paliers, et l'arbre de l'arbitre n'a que 8 feuilles, donc seulement quelques probabilités distinctes (0,72 pour les transactions bloquées).
+
+
+## 4. Le détail d'une décision
+
+Pour quatre cas types : le risque calibré et ses raisons (membre A), la probabilité et la justification de l'arbitre, et, seulement à la fin, la vérité terrain.
+
+## Fraude bloquée (bonne décision)
+Transaction 6259921
+  step 603, type CASH_OUT, montant 1,263,341
+  Risque calibré (membre A) : 0.429
+  Raisons principales : hour (+5.36), log_amount (+2.25), is_transfer (+2.01)
+  Arbitre à règles : probabilité 0.72 -> bloquer
+  Justification : Zone grise (risque 0.429). Règles : risque calibré > 0.18 (valeur 0.43) ; log du montant > 12.97 (valeur 14.05) ; risque calibré > 0.25 (valeur 0.43). Probabilité estimée 0.72 -> bloquer.
+  Vérité terrain (jamais utilisée pour décider) : FRAUDE
+
+## Légitime bloquée à tort (coût 1)
+Transaction 6259725
+  step 601, type CASH_OUT, montant 619,886
+  Risque calibré (membre A) : 0.284
+  Raisons principales : hour (+4.57), is_transfer (+1.58), log_amount (+1.27)
+  Arbitre à règles : probabilité 0.72 -> bloquer
+  Justification : Zone grise (risque 0.284). Règles : risque calibré > 0.18 (valeur 0.28) ; log du montant > 12.97 (valeur 13.34) ; risque calibré > 0.25 (valeur 0.28). Probabilité estimée 0.72 -> bloquer.
+  Vérité terrain (jamais utilisée pour décider) : légitime
+
+## Fraude envoyée en revue (coût 0,5)
+Transaction 6362618
+  step 743, type TRANSFER, montant 850,003
+  Risque calibré (membre A) : 0.212
+  Raisons principales : dest_gap_last_in (+2.70), hour (+1.48), log_amount (+1.21)
+  Arbitre à règles : probabilité 0.32 -> verifier
+  Justification : Zone grise (risque 0.212). Règles : risque calibré > 0.18 (valeur 0.21) ; log du montant > 12.97 (valeur 13.65) ; risque calibré <= 0.25 (valeur 0.21). Probabilité estimée 0.32 -> verifier.
+  Vérité terrain (jamais utilisée pour décider) : FRAUDE
+
+## Légitime envoyée en revue (coût 0,5)
+Transaction 6307079
+  step 684, type TRANSFER, montant 5,794,282
+  Risque calibré (membre A) : 0.212
+  Raisons principales : dest_in_count_past (+2.76), log_amount (+1.76), dest_gap_last_in (+1.56)
+  Arbitre à règles : probabilité 0.32 -> verifier
+  Justification : Zone grise (risque 0.212). Règles : risque calibré > 0.18 (valeur 0.21) ; log du montant > 12.97 (valeur 15.57) ; risque calibré <= 0.25 (valeur 0.21). Probabilité estimée 0.32 -> verifier.
+  Vérité terrain (jamais utilisée pour décider) : légitime
+
+
+## 5. Les coûts
+
+Coût = 20 × fraudes autorisées à tort + 1 × légitimes bloquées + 0,5 × revues. « Tout vérifier » est la référence à battre. Les zones claires sont décidées par les seuils dans toutes les lignes.
+
+Coût global sur tout le test (script 95) :
+                   politique  autorisées  vérifiées  bloquées  fraudes autorisées à tort  légitimes bloquées  part des fraudes bloquées ou vérifiées  coût (c_revue=0.25)  coût (c_revue=0.5)  coût (c_revue=1.0)
+0     grise -> tout vérifier       39456       3580       514                        289                  15                                   0.819               6690.0              7585.0              9375.0
+1      grise -> tout bloquer       39456          0      4094                        289                2783                                   0.819               8563.0              8563.0              8563.0
+2  grise -> arbitre à règles       39456       3408       686                        289                  51                                   0.819               6683.0              7535.0              9239.0
+Coût sur la zone grise seule, recalculé depuis le journal :
+tout vérifier       1790.0
+tout bloquer        2768.0
+arbitre à règles    1740.0
+Graphique enregistré : C:\Users\pc\projet35-fraude-agentique\results\demo_couts.png
+
+**À retenir.** L'arbitre à règles gagne très peu sur « tout vérifier » (environ 0,7 %), car il n'autorise rien en zone grise et se contente de bloquer directement quelques transactions très risquées. L'essentiel du coût vient des **fraudes autorisées en zone claire** (289 fraudes, coût 5 780), qu'aucun arbitre ne peut rattraper : le seuil bas, calé sur la validation, ne tient pas sous dérive.
+
+
+## 6. Le vrai LLM (qwen2.5:3b via Ollama), essai exploratoire
+
+100 transactions de la zone grise, avec puis sans la décision suggérée par les règles, un seul run par condition, CPU seul.
+
+                   nom    n  fraudes  appels_llm  reponses_valides  replis  accord_avec_regles  cout_workflow_LLM  cout_règles_seules  cout_tout_vérifier  cout_tout_bloquer
+0  llm_avec_suggestion  100       21         100               100       0                0.98               50.0                49.0                50.0               79.0
+1  llm_sans_suggestion  100       21         100               100       0                0.98               50.0                49.0                50.0               79.0
+Décisions des règles (lignes) contre LLM (colonnes), mêmes transactions :
+decision         verifier
+decision_regles          
+bloquer                 2
+verifier               98
+Décisions où le LLM diffère des règles : 2
+Transaction 6362598
+  step 742, type TRANSFER, montant 4,009,058
+  Risque calibré (membre A) : 0.297
+  Raisons principales : dest_in_count_past (+2.75), log_amount (+2.37), dest_gap_last_in (+1.46)
+  Arbitre à règles : probabilité 0.72 -> bloquer
+  Justification : Zone grise (risque 0.297). Règles : risque calibré > 0.18 (valeur 0.30) ; log du montant > 12.97 (valeur 15.20) ; risque calibré > 0.25 (valeur 0.30). Probabilité estimée 0.72 -> bloquer.
+  LLM (qwen2.5:3b) : verifier | Le risque est en zone grise (0.297) mais la décision suggérée par le modèle de risque est de bloquer. Une revue humaine est nécessaire pour prendre une décision finale.
+  Vérité terrain (jamais utilisée pour décider) : FRAUDE
+
+
+**Résultat.** Le LLM répond « vérifier » pour 100 % des transactions, avec ou sans la décision suggérée : il égale « tout vérifier » et ne bat pas les règles. Latence d'environ 21 s par transaction sur CPU (2 194 s et 2 052 s pour 100 appels), soit environ 21 h pour toute la zone grise du test. Ses justifications ne s'appuient pas sur les coûts. Un seul modèle de 3 milliards de paramètres, un seul prompt, 21 fraudes : résultat exploratoire, à ne pas généraliser. Son intérêt possible est l'**explication** en langage naturel, pas la décision.
+
+
+## 7. Ce que le graphe apporte (ablation à protocole identique)
+
+                                    modèle  val PR-AUC  test PR-AUC  test rappel@FPR1%  arbres
+0                        comportement seul       0.368        0.469              0.374      37
+1          comportement seul, sans l'heure       0.274        0.367              0.279     161
+2                graphe seul (11 colonnes)       0.036        0.090              0.007      83
+3              comportement + score_graphe       0.514        0.585              0.471     185
+4           fusion : comportement + graphe       0.556        0.610              0.482     315
+5  fusion sans colonnes dest_known_fraud_*       0.555        0.616              0.483     410
+6                      fusion sans l'heure       0.401        0.540              0.415     297
+
+Pris seul, le graphe est faible (PR-AUC 0,090) ; combiné au comportement, la fusion passe de 0,469 à 0,610 en PR-AUC sur le test. Ce gain vient de comptages liés à l'ancienneté des comptes (donc possiblement de la dérive), pas d'un effet de réseau : le graphe de PaySim est un ensemble d'étoiles (PageRank équivaut au degré entrant, Louvain redonne les composantes connexes).
+
+
+## 8. Limites
+
+- PaySim est un jeu simulé : l'heure du jour et les soldes rendent la fraude plus facile à détecter.
+- Dérive : le taux de fraude passe de 0,21 % (train) à 3,67 % (test) ; les seuils et l'arbre de l'arbitre, appris sur la validation, s'y adaptent mal.
+- Le coût d'une revue humaine (0,5) est une hypothèse du projet, et la revue est supposée correcte.
+- Les « outils » de l'arbitre sont des tables précalculées sur le passé, injectées dans le contexte : le LLM ne choisit pas l'outil à appeler.
+- Évaluation du LLM exploratoire (un modèle, un prompt, 100 transactions, un run).
+
