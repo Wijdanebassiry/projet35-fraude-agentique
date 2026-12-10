@@ -7,7 +7,6 @@ scikit-learn
 lightgbm
 igraph          # script 50 uniquement
 langgraph       # script 90 (workflow)
-
-# --- Pour la suite, à installer plus tard ---
-# streamlit     # tableau de bord
+streamlit    
+matplotlib
 # neo4j         # si l'image Docker est récupérée
