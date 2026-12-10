@@ -1,0 +1,12 @@
+100 transactions ; LLM : ollama
+journal écrit : data\decisions_llm.parquet (2194 s)
+zones : {'zone_grise': 100} | modes : {'llm:ollama': 100}
+
+Décisions du workflow :
+           légitimes  fraudes
+decision                     
+autoriser          0        0
+verifier          79       21
+bloquer            0        0
+coût (c_revue=0.5) : workflow 50.0 | règles seules 49.0
+LLM : 100 appels, 100 réponses valides, 0 replis sur les règles

@@ -3,18 +3,18 @@
 [OK]     splits présents : ['test', 'val'] (val et test attendus)
 [OK]     risque sans valeur manquante et entre 0 et 1
 lignes : 124630 | par split : {'val': 81080, 'test': 43550}
-seuils : {'c_FP': 1, 'c_FN': 20, 'seuil_bas': 0.047619047619047616, 'seuil_haut': 0.5}
+seuils : {'c_FP': 1, 'c_FN': 20, 'c_rev': 0.5, 'seuil_bas': 0.025, 'seuil_haut': 0.5}
 
 zones sur val :
 risque
-autoriser     76642
-zone_grise     4044
+autoriser     76611
+zone_grise     4075
 bloquer         394
 
 zones sur test :
 risque
-autoriser     39475
-zone_grise     3561
+autoriser     39456
+zone_grise     3580
 bloquer         514
 
-zone grise du test : 3561 (3561 attendu d'après le notebook du membre A)
+zone grise du test : 3580 (3580 attendu d'après le notebook du membre A)

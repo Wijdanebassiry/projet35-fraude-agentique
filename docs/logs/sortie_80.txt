@@ -1,21 +1,21 @@
-zone grise : val 4044 lignes (526 fraudes) | test 3561 lignes (810 fraudes)
+zone grise : val 4075 lignes (527 fraudes) | test 3580 lignes (812 fraudes)
 
 L'arbitre apporte-t-il une information en plus du risque ? (PR-AUC dans la zone grise)
-  validation (validation croisée) : risque seul 0.259 | arbitre 0.315
+  validation (validation croisée) : risque seul 0.259 | arbitre 0.300
   test                            : risque seul 0.363 | arbitre 0.420
 
 Décisions de l'arbitre sur la zone grise du test :
            légitimes  fraudes
 decision                     
-autoriser        841      124
-verifier        1874      550
+autoriser          0        0
+verifier        2732      676
 bloquer           36      136
 
 Comparaison sur la zone grise du test (coût = 20·fraudes autorisées + 1·légitimes bloquées + 0.5·revues) :
                  politique zone grise  autorisées  vérifiées  bloquées  fraudes autorisées à tort  légitimes bloquées  coût zone grise (c_revue=0.5)
-grise -> tout vérifier (sans arbitre)           0       3561         0                          0                   0                         1780.5
-                grise -> tout bloquer           0          0      3561                          0                2751                         2751.0
-            grise -> arbitre à règles         965       2424       172                        124                  36                         3728.0
+grise -> tout vérifier (sans arbitre)           0       3580         0                          0                   0                         1790.0
+                grise -> tout bloquer           0          0      3580                          0                2768                         2768.0
+            grise -> arbitre à règles           0       3408       172                          0                  36                         1740.0
 
 Règles apprises (arbre sur la validation) :
 |--- risque <= 0.18

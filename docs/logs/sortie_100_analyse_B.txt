@@ -1,0 +1,34 @@
+=== llm_sans_suggestion : 100 transactions de la zone grise, 21 fraudes
+LLM : 100 appels, 100 réponses valides, 0 replis sur les règles
+
+Décisions du workflow (LLM) :
+           légitimes  fraudes
+decision                     
+autoriser          0        0
+verifier          79       21
+bloquer            0        0
+
+Décisions des règles seules, mêmes transactions :
+           légitimes  fraudes
+decision                     
+autoriser          0        0
+verifier          79       19
+bloquer            0        2
+
+Accord LLM / règles : 98.0%
+LLM       verifier
+règles            
+bloquer          2
+verifier        98
+
+Coût sur ces 100 transactions (c_rev = 0.5) :
+  workflow (LLM)   50.0
+  règles seules    49.0
+  tout vérifier    50.0
+  tout bloquer     79.0
+
+Décisions différentes des règles : 2
+  - tx 6362598 : règles bloquer -> LLM verifier | Bien que la transaction se situe dans la zone grise, l'analyse des principales raisons du modèle de risque et l'estimation des règles statistiques indiquent un risque élevé. Une revue humaine est nécessaire pour prendre une décision finale.
+  - tx 6296012 : règles bloquer -> LLM verifier | Bien que la transaction se situe dans la zone grise, la probabilité de fraude est de 0.72, ce qui est considéré comme élevé. Une revue humaine est nécessaire pour prendre une décision finale.
+
+écrit : results\llm_analyse.csv

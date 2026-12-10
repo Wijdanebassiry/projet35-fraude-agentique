@@ -1,0 +1,3 @@
+nom,n,fraudes,appels_llm,reponses_valides,replis,accord_avec_regles,cout_workflow_LLM,cout_règles_seules,cout_tout_vérifier,cout_tout_bloquer
+llm_avec_suggestion,100,21,100,100,0,0.98,50.0,49.0,50.0,79.0
+llm_sans_suggestion,100,21,100,100,0,0.98,50.0,49.0,50.0,79.0

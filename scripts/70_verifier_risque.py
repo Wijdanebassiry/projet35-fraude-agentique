@@ -1,6 +1,6 @@
 """Vérifie data/risque_calibre.parquet (fourni par le membre A) et reproduit le découpage en zones.
 Usage : python scripts/70_verifier_risque.py
-Résultat attendu sur le test d'après le notebook du membre A : 39475 autoriser, 3561 zone_grise, 514 bloquer."""
+Résultat attendu sur le test d'après le notebook du membre A : 39456 autoriser, 3580 zone_grise, 514 bloquer."""
 import json
 import sys
 import pandas as pd
@@ -33,5 +33,5 @@ t = r[r["split"] == "test"]
 zone = pd.cut(t["risque"], [-1, s["seuil_bas"], s["seuil_haut"], 2],
               labels=["autoriser", "zone_grise", "bloquer"], right=False)
 n_grise = int((zone == "zone_grise").sum())
-print(f"\nzone grise du test : {n_grise} (3561 attendu d'après le notebook du membre A)")
+print(f"\nzone grise du test : {n_grise} (3580 attendu d'après le notebook du membre A)")
 sys.exit(1 if erreurs else 0)
