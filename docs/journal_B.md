@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 09/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire.
+Dernière mise à jour : 10/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -17,6 +17,7 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 ## 2. Décisions prises
 
 - **Neo4j et Docker mis en pause.** Le téléchargement de l'image (~313 Mo) n'a pas pu aboutir : la connexion plafonnait à environ 17 Ko/s et coupait régulièrement. Les features sont donc calculées en pandas/numpy. Neo4j reste un objectif si l'image peut être récupérée (par exemple via une archive `docker save` du membre A).
+- **Décision finale sur Neo4j (10/12/2026) : plan B conservé.** Neo4j, GDS et les requêtes Cypher n'ont pas été utilisés ; le plan de travail prévoyait ce repli (pandas, numpy, igraph) si GDS posait problème. Conséquences : l'arbitre n'a pas de requêtes Cypher, ses outils sont des consultations de tables calculées sur le passé ; PageRank, Louvain et composantes connexes ont été mesurés avec igraph (script 50). À écrire comme limite dans le rapport.
 - **Calcul vectorisé** (tri par destinataire, sommes cumulées, recherche dans des tableaux triés) plutôt que des boucles : le script 10 s'exécute en quelques secondes sur 2,77 millions de lignes.
 - **Ordre de référence** (`step`, `transaction_id`) : pour une transaction t, seules les lignes strictement avant t sont utilisées, y compris à l'intérieur d'un même step.
 - **Labels avec retard de 24 steps** pour les features `dest_known_fraud_*`.
@@ -205,8 +206,9 @@ Limites de cette évaluation : un seul modèle (3 milliards de paramètres, quan
 ### 4.11 Démonstration et tableau de bord
 
 - **Démonstration** (`demo_membre_B.py`, version console, et `demo_membre_B.ipynb`, version notebook) : elle lit les résultats déjà calculés (`data/`, `results/`) et montre le workflow, les zones et la dérive, les alertes, le détail de quatre décisions types (fraude bloquée, légitime bloquée à tort, fraude et légitime envoyées en revue), les coûts, l'essai du LLM, l'ablation du graphe et les limites. Les labels ne sont affichés qu'en évaluation.
-- **Tableau de bord** (`scripts/110_dashboard_html.py` → `results/dashboard_fraude.html`) : un seul fichier HTML autonome (HTML, CSS et JavaScript, sans dépendance, fonctionne hors connexion). Cinq onglets : vue d'ensemble (indicateurs, schéma du workflow, répartition par zone, dérive), alertes et décisions (3 580 transactions de la zone grise, filtres, tri, recherche, détail d'une décision avec risque, raisons du membre A, probabilité et justification de l'arbitre, décision du LLM si disponible), coûts (graphique par zone pour c_revue = 0,25, 0,5 et 1,0), essai du LLM, apport du graphe. La vérité terrain n'apparaît qu'avec la case « mode évaluation ».
-- **Choix par rapport au plan** : le plan prévoyait une interface Streamlit. Une interface web autonome a été préférée pour fonctionner hors connexion et éviter les problèmes d'installation sur Python 3.14. Le contenu demandé par le plan est couvert : alertes, explications (raisons de A), décision et justification de l'arbitre, taux d'appels du LLM et escalades humaines.
+- **Tableau de bord Streamlit** (`app_streamlit.py`, lancé par `python -m streamlit run app_streamlit.py`) : cinq onglets conformes au plan (alertes, explications, décision et justification de l'arbitre, taux d'appels du LLM et escalades) : vue d'ensemble (indicateurs, schéma du workflow, zones, dérive), alertes et décisions (zone grise, filtres, tri, recherche, détail d'une décision avec risque, raisons du membre A, probabilité et justification de l'arbitre, décision du LLM si disponible), coûts (graphique par zone pour c_revue = 0,25, 0,5 et 1,0), essai du LLM, apport du graphe. La vérité terrain n'apparaît qu'avec la case « mode évaluation ».
+- **Version HTML autonome de secours** (`scripts/110_dashboard_html.py` → `results/dashboard_fraude.html`) : même contenu dans un seul fichier, sans installation, qui fonctionne hors connexion. Utile si Streamlit pose problème le jour de la démonstration.
+- **Choix par rapport au plan** : le plan prévoit Streamlit, qui est l'interface principale ; la version HTML a été ajoutée comme solution de secours, sans dépendance.
 - **Limite** : les deux outils présentent des résultats déjà calculés ; ils ne classent pas de nouvelles transactions en direct.
 
 ## 5. Constats confirmés
@@ -256,7 +258,8 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Les 289 fraudes autorisées en zone claire (coût 5 780, 76 % du coût global) dominent le coût et ne dépendent pas de l'arbitre : le seuil bas, même abaissé à 0,025, ne tient pas sous dérive (0,24 % de fraudes en zone « autoriser » en validation, 0,73 % en test).
 - Le coût d'une revue humaine (0,5) est une hypothèse du projet, confirmée par le membre A comme telle ; la revue est supposée correcte. Les conclusions sur l'arbitre dépendent de ce paramètre.
 - Évaluation du LLM exploratoire : un seul modèle de 3 milliards de paramètres sur CPU, un seul prompt, 100 transactions (21 fraudes), un seul run ; latence d'environ 21 s par transaction, qui interdit un usage sur toute la zone grise avec ce matériel.
-- Le tableau de bord et la démonstration affichent des résultats déjà calculés : ils ne traitent pas de nouvelles transactions en direct, et l'interface est un fichier HTML autonome plutôt que Streamlit.
+- Le tableau de bord (Streamlit, avec une version HTML de secours) et la démonstration affichent des résultats déjà calculés : ils ne traitent pas de nouvelles transactions en direct.
+- Neo4j, GDS et Cypher n'ont pas été utilisés (plan B prévu par le plan : pandas, numpy, igraph) : l'arbitre n'a pas de requêtes Cypher et l'apport d'une base de graphe native n'a pas été mesuré. Sur PaySim, dont le graphe est un ensemble d'étoiles, il serait probablement faible : hypothèse non testée.
 - Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
@@ -285,6 +288,8 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 
 ### Démonstration et mesures
 - [x] Démonstration (console et notebook) et tableau de bord HTML autonome (section 4.11).
+- [x] Tableau de bord Streamlit lancé avec `python -m streamlit run app_streamlit.py` : les cinq onglets s'affichent sans erreur sur les vraies données (10/12/2026).
+- [x] Question de recherche et réponses de l'étude rédigées (`docs/question_de_recherche.md`), à valider avec le membre A.
 - [x] Mesures : taux d'appels du LLM (100 % de la zone grise, environ 8,2 % des transactions du test), escalades humaines (100 % avec le LLM, 98 % avec les règles sur l'échantillon), coût, latence (section 4.10).
 - [ ] Tableau final « fusion + arbitre » avec le membre A (coût global : script 95).
 
@@ -307,7 +312,8 @@ python scripts/80_arbitre_regles.py
 python scripts/90_workflow_langgraph.py
 python scripts/95_cout_global.py
 python scripts/100_analyse_llm.py data/decisions_llm.parquet --nom llm_avec_suggestion   # après un run du script 90 avec --llm ollama
-python scripts/110_dashboard_html.py        # puis ouvrir results/dashboard_fraude.html
+python -m streamlit run app_streamlit.py     # tableau de bord Streamlit
+python scripts/110_dashboard_html.py        # version HTML de secours : ouvrir results/dashboard_fraude.html
 python demo_membre_B.py                      # démonstration en console
 ```
 (le script 50 demande `igraph` : `pip install igraph`)
