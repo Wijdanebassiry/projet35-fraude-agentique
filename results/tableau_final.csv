@@ -1,0 +1,6 @@
+﻿modele_politique,PR_AUC_test,rappel_FPR_1pct,cout_global_c_revue_0_5,taux_appels_LLM,note
+Comportement seul — ablation commune,0.469,0.374,n.a.,0%,
+Graphe seul — ablation commune,0.090,0.007,n.a.,0%,
+Fusion — ablation commune,0.610,0.482,n.a.,0%,
+Fusion finale A + arbitre à règles,0.626,0.501,7535,0%,Métriques du modèle final A; coût global script 95
+Fusion finale A + LLM (échantillon de 100),0.626,0.501,n.a. (50 échantillon),100% échantillon,Métriques du score fusionné; 100 appels/100 cas gris testés

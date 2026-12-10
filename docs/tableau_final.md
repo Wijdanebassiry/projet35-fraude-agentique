@@ -1,0 +1,11 @@
+# Tableau final des résultats
+
+| Modèle / politique | PR-AUC test | Rappel à FPR 1 % | Coût global | Appels LLM |
+|---|---:|---:|---:|---:|
+| Comportement seul — ablation commune | 0,469 | 0,374 | n.a. | 0 % |
+| Graphe seul — ablation commune | 0,090 | 0,007 | n.a. | 0 % |
+| Fusion — ablation commune | 0,610 | 0,482 | n.a. | 0 % |
+| Fusion finale A + arbitre à règles | 0,626* | 0,501* | 7 535 | 0 % |
+| Fusion finale A + LLM (échantillon de 100) | 0,626* | 0,501* | n.a. (50 sur l’échantillon) | 100 % de l’échantillon |
+
+**Notes.** Les trois premières lignes viennent de l’ablation à protocole identique. Les lignes avec astérisque utilisent le modèle final A sélectionné sur la validation (configuration C, poids de classe en racine carrée); les métriques sont celles du score de fusion, qui ne change pas lorsque l’arbitre prend une décision. Le coût de 7 535 est global sur le test à `c_revue = 0,5`; « tout vérifier » coûte 7 585 et « tout bloquer » 8 563. Pour le LLM, le coût de 50 et les 100 appels portent uniquement sur les 100 transactions testées : 2,8 % de la zone grise et environ 0,2 % du test.
