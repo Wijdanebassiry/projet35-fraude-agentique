@@ -159,6 +159,8 @@ with t3:
     try:
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(figsize=(8, 3))
+        fig.patch.set_alpha(0)
+        ax.set_facecolor("none")
         noms = [n for n, _ in lignes]
         tot = np.array([float(r[col]) for _, r in lignes])
         ax.barh(noms, [clair] * 3, color="#66665f", label="zones claires (seuils)")
@@ -169,6 +171,14 @@ with t3:
         ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, frameon=False)
         ax.set_title(f"Coût global (revue à {cr})")
         fig.tight_layout()
+        gris = "#8a8a85"
+        for t in [ax.title, ax.xaxis.label, ax.yaxis.label] + ax.get_xticklabels() + ax.get_yticklabels() + ax.texts:
+            t.set_color(gris)
+        for s in ax.spines.values():
+            s.set_color(gris)
+        ax.tick_params(colors=gris)
+        for t in ax.get_legend().get_texts():
+            t.set_color(gris)
         st.pyplot(fig)
     except Exception as e:
         st.caption(f"Graphique indisponible : {e}")
@@ -209,7 +219,15 @@ with t4:
 with t5:
     st.subheader("Ablation à protocole identique : PR-AUC sur le test")
     st.dataframe(abl, hide_index=True)
-    st.bar_chart(abl.set_index("modèle")["test PR-AUC"])
+    import altair as alt
+    st.altair_chart(
+        alt.Chart(abl).mark_bar().encode(
+            y=alt.Y("modèle:N", sort="-x", title=None, axis=alt.Axis(labelLimit=320)),
+            x=alt.X("test PR-AUC:Q", title="PR-AUC sur le test"),
+            tooltip=["modèle", "test PR-AUC"],
+        ),
+        use_container_width=True,
+    )
     st.info("Pris seul, le graphe est faible ; combiné au comportement il améliore la détection, mais ce gain vient de comptages liés à "
             "l'ancienneté des comptes, pas d'un effet de réseau : le graphe de PaySim est un ensemble d'étoiles (PageRank équivaut au degré "
             "entrant, Louvain redonne les composantes connexes).")
