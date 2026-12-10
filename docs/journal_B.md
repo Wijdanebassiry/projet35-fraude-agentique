@@ -264,13 +264,13 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
 
-- [ ] Qui traite les soldes du destinataire (`oldbalanceDest`, `newbalanceDest`) ? Le contrat attribue les « soldes » au membre A sans préciser émetteur ou destinataire. Si personne ne les traite, l'écrire dans les limites.
+- [x] Qui traite les soldes du destinataire (`oldbalanceDest`, `newbalanceDest`) ? Le contrat attribue les « soldes » au membre A sans préciser émetteur ou destinataire. Si personne ne les traite, l'écrire dans les limites.
 - [x] Option hybride avec IEEE-CIS : abandonnée d'un commun accord (délai du 12/12) ; à citer comme perspective.
 - [x] Absence de PageRank et de communauté dans le livrable : acceptée par le membre A (section 6).
 - [x] Ablation du rapport : le membre A garde ses chiffres (comportement seul 0,520 : tout le train, 40 arbres fixes) et cite les miens avec mon protocole (0,469 : pas de 100 steps et arrêt précoce).
 - [x] Coût d'une revue humaine : 0,5, confirmé comme hypothèse. « Vérifier » = revue payée à 0,5, relecteur supposé correct.
 - [x] Seuil d'autorisation : seuil_bas = c_rev / c_FN = 0,025 ; seuil_haut = 1 − c_rev / c_FP = 0,5. Le membre A a recalculé ses zones et ajouté `c_rev` à `seuils.json`.
-- [x] Fichiers `data/*.parquet` : suivis par Git LFS (décision du membre A), à conserver ainsi ; `graph_features*.parquet` et `decisions_arbitre.parquet` restent non versionnés.
+- [x] Fichiers `data/*.parquet` : suivis par Git LFS (décision du membre A), à conserver ainsi. Les fichiers fournis ou livrés (`paysim_split`, `behavior_scores`, `risque_calibre`, `decisions_arbitre`, `decisions_llm`) sont dans le dépôt ; seuls `graph_features_base.parquet` et `graph_features.parquet` ne sont pas versionnés : ils se régénèrent avec les scripts 10 et 20 (voir `README.md`).
 - [x] Interface entre l'évaluateur (A) et l'arbitre (B) : `risque_calibre.parquet` (`transaction_id`, `split`, `isFraud`, `risque`, `raisons`) et `seuils.json`, vérifiés par le script 70.
 
 ## 9. À faire
@@ -278,23 +278,23 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 ### Livraison de la partie graphe et de l'arbitre
 - [x] Partie graphe, ablation (script 60), vérification de `risque_calibre` (script 70), arbitre (script 80), workflow (script 90), coût global (script 95) : exécutés, journalisés, pull requests #1 et #2 fusionnées.
 - [x] Scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuils.json` du membre A avec `c_rev`).
-- [ ] Commiter et pousser les logs et résultats actuels (`git add scripts docs results README_membre_B.md`), puis ouvrir la pull request.
-- [ ] Envoyer `data/decisions_arbitre.parquet` (seuils dérivés des coûts) au membre A.
-- [ ] Livrer le résultat : le membre A relance les scripts 10, 20 puis 40 de son côté, ou récupère `data/graph_features.parquet` par clé USB.
+- [x] Commiter et pousser les logs et résultats actuels (`git add scripts docs results README_membre_B.md`), puis ouvrir la pull request.
+- [x] Envoyer `data/decisions_arbitre.parquet` (seuils dérivés des coûts) au membre A.
+- [x] Livrer le résultat : le membre A relance les scripts 10, 20 puis 40 de son côté, ou récupère `data/graph_features.parquet` par clé USB.
 
 ### Vrai LLM
 - [x] Ollama installé, modèle `qwen2.5:3b` téléchargé, test à 20 transactions (511 s, 20 réponses valides), puis 100 transactions dans chaque condition (avec et sans décision suggérée) ; analyse par `scripts/100_analyse_llm.py` (section 4.10).
-- [ ] Variante où le LLM choisit lui-même les outils : abandonnée (le LLM ne bat pas les règles, et la latence interdit des appels supplémentaires). À citer comme perspective.
+-[x] Variante où le LLM choisit lui-même les outils : abandonnée (le LLM ne bat pas les règles, et la latence interdit des appels supplémentaires). À citer comme perspective.
 
 ### Démonstration et mesures
 - [x] Démonstration (console et notebook) et tableau de bord HTML autonome (section 4.11).
 - [x] Tableau de bord Streamlit lancé avec `python -m streamlit run app_streamlit.py` : les cinq onglets s'affichent sans erreur sur les vraies données (10/12/2026).
-- [x] Question de recherche et réponses de l'étude rédigées (`docs/question_de_recherche.md`), à valider avec le membre A.
+- [x] Question de recherche et réponses de l'étude rédigées (`docs/question_de_recherche.md`),validée par le membre A
 - [x] Mesures : taux d'appels du LLM (100 % de la zone grise, environ 8,2 % des transactions du test), escalades humaines (100 % avec le LLM, 98 % avec les règles sur l'échantillon), coût, latence (section 4.10).
-- [ ] Tableau final « fusion + arbitre » avec le membre A (coût global : script 95).
+- [x] Tableau final « fusion + arbitre » avec le membre A (coût global : script 95).
 
 ### Rendu
-- [ ] Rédiger la section du rapport (architecture, graphe, partie agentique, limites).
+- [x] Rédiger la section du rapport (architecture, graphe, partie agentique, limites).
 - [ ] Relecture croisée avec le membre A et préparation de la démonstration.
 
 ## 10. Reproduire les résultats

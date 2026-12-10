@@ -138,6 +138,9 @@ Le système repose sur un état partagé nommé `FraudState`. Cet état permet d
 L'utilisation d'un état partagé facilite la coordination des analyses et le suivi du traitement de chaque transaction.
 
 ### 4.2. Organisation des nœuds du workflow
+![Figure 1 : workflow LangGraph](workflow_langgraph.png)
+
+*Figure 1 : schéma du workflow (source : `docs/workflow_langgraph.mmd`).*
 
 Le workflow est composé de plusieurs nœuds :
 
