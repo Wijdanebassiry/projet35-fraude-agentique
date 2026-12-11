@@ -104,17 +104,38 @@ CLIENT = {"aucun": None, "faux": FauxLLM(), "faux_invalide": FauxLLMInvalide(),
 DECISIONS = {"autoriser", "verifier", "bloquer"}
 
 
+from pydantic import BaseModel, ValidationError, field_validator
+
+
+class ReponseArbitre(BaseModel):
+    """Contrat de la réponse finale du LLM : une décision autorisée et une justification non vide."""
+    decision: str
+    justification: str
+
+    @field_validator("decision")
+    @classmethod
+    def _decision_autorisee(cls, v):
+        v = v.strip().lower().replace("é", "e")
+        if v not in DECISIONS:
+            raise ValueError(f"décision inconnue : {v!r}")
+        return v
+
+    @field_validator("justification")
+    @classmethod
+    def _justification_non_vide(cls, v):
+        v = v.strip()
+        if not v:
+            raise ValueError("justification vide")
+        return v[:600]
+
+
 def lire_reponse_llm(brut):
-    """Valide la réponse du LLM : JSON avec une décision autorisée et une justification non vide."""
+    """Valide la réponse du LLM avec Pydantic : retourne (décision, justification) ou None si le contrat est violé."""
     try:
-        obj = json.loads(brut)
-        decision = str(obj["decision"]).strip().lower().replace("é", "e")
-        justification = str(obj["justification"]).strip()
-    except Exception:
+        r = ReponseArbitre.model_validate_json(brut)
+    except (ValidationError, ValueError, TypeError):
         return None
-    if decision not in DECISIONS or not justification:
-        return None
-    return decision, justification[:600]
+    return r.decision, r.justification
 
 
 def construire_prompt(st, p, dec_regles):
@@ -300,8 +321,11 @@ tab.columns = ["légitimes", "fraudes"][:tab.shape[1]]
 print("\nDécisions du workflow :\n" + tab.to_string())
 print(f"coût (c_revue={lib.C_REVUE}) : workflow {cout(res['decision'])} | règles seules {cout(res['decision_regles'])}")
 if CLIENT is not None:
-    print(f"LLM : {int(res['llm_appele'].sum())} appels, {int((res['llm_valide'] == True).sum())} réponses valides, "
-          f"{int((res['llm_valide'] == False).sum())} replis sur les règles")
+    replis = int(res["mode"].str.startswith("regles(repli").sum())
+    valides = int((res["llm_valide"] == True).sum())
+    incoherentes = int(((res["llm_valide"] == True) & (res["llm_coherent"] == False)).sum())
+    print(f"LLM : {int(res['llm_appele'].sum())} appels, {valides} réponses valides dont {incoherentes} incohérentes, "
+          f"{replis} replis sur les règles")
 if args.llm == "ollama_outils":
     appelant = int((res["outils_appeles"] != "").sum())
     print(f"Outils : {appelant}/{len(res)} transactions avec au moins un appel d'outil | relances : "
