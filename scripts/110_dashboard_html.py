@@ -71,7 +71,7 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13.
 <body>
 <header>
 <h1>Détection de fraude transactionnelle multi-signaux</h1>
-<p class="sub">Projet 35 · PaySim · système multi-agents (membre B) · résultats sur le jeu de test</p>
+<p class="sub">Projet 35 · PaySim · workflow à faible autonomie, deux analyses parallèles (membre B) · résultats sur le jeu de test</p>
 </header>
 <main>
 <div class="kpis" id="kpis"></div>
@@ -85,7 +85,7 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13.
 
 <section id="vue">
 <div class="card"><h2>Le système</h2>
-<svg viewBox="0 0 900 250" role="img" aria-label="Schéma du workflow : deux agents en parallèle, évaluateur de risque, zone claire ou arbitre en zone grise, journal des décisions">
+<svg viewBox="0 0 900 250" role="img" aria-label="Schéma du workflow : deux analyses en parallèle, évaluateur de risque, zone claire ou arbitre en zone grise, journal des décisions">
 <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--mut)"/></marker></defs>
 <rect class="box" x="10" y="95" width="110" height="50" rx="8"/><text x="65" y="124" text-anchor="middle">Transaction</text>
 <rect class="boxa" x="170" y="35" width="190" height="50" rx="8"/><text x="265" y="57" text-anchor="middle">Analyste comportemental</text><text x="265" y="73" text-anchor="middle" class="mut">membre A</text>

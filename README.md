@@ -1,6 +1,6 @@
-# Projet 35 : détection de fraude transactionnelle multi-signaux (IA agentique)
+# Projet 35 : détection de fraude transactionnelle multi-signaux (workflow agentique à faible autonomie)
 
-Master 2 AI Systems Engineering. Un système où deux agents d'analyse (comportement du client et structure du réseau de transactions) examinent la même transaction, un évaluateur fusionne et calibre leurs signaux, puis un arbitre choisit l'action : **autoriser**, **vérifier** (revue / OTP) ou **bloquer**. Les cas clairs sont décidés par des seuils de coût ; seule la « zone grise » passe par l'arbitre (règles, éventuellement LLM).
+Master 2 AI Systems Engineering. Un workflow où deux composants d'analyse Python (comportement du client et structure du réseau de transactions) examinent la même transaction en parallèle, un évaluateur fusionne et calibre leurs signaux, puis un arbitre choisit l'action : **autoriser**, **vérifier** (revue / OTP) ou **bloquer**. Les cas clairs sont décidés par des seuils de coût ; seule la « zone grise » passe par l'arbitre (règles, éventuellement LLM).
 
 Tout fonctionne **en local et gratuitement** : aucune clé d'API n'est nécessaire (le LLM testé est `qwen2.5:3b` via Ollama, optionnel).
 
@@ -21,7 +21,7 @@ Détail des hypothèses et réponses : [`docs/question_de_recherche.md`](docs/qu
 
 - La fusion améliore nettement la détection ; le graphe seul est faible (PaySim a un graphe en étoiles, sans réseau de collecteurs).
 - Le gain de l'arbitre est faible face à « tout vérifier » (−0,7 %, de 0,1 % à 1,5 % selon le coût de revue) et d'environ 12 % face à « tout bloquer ». L'essentiel du coût (289 fraudes autorisées en zone claire, 5 780) échappe à l'arbitre.
-- Le LLM (un modèle de 3 milliards de paramètres, un prompt, 100 transactions) répond « vérifier » dans 100 % des cas : résultat exploratoire, pas meilleur que les règles.
+- Le LLM (un modèle de 3 milliards de paramètres, un prompt, 100 transactions) répond « vérifier » dans 100 % des cas : résultat exploratoire, pas meilleur que les règles. Avec une boucle d'outils (30 transactions), il reproduit les règles à 100 % : le contrôle de cohérence n'accepte que leur décision.
 - Le seuil bas 0,025 (c_revue / c_FN) a été adopté après observation de la fragilité de l'ancien seuil sous dérive ; voir le rapport.
 
 Tableau complet : [`docs/tableau_final.md`](docs/tableau_final.md) · sensibilité à c_FN : [`docs/sensibilite_c_FN.md`](docs/sensibilite_c_FN.md).
@@ -84,7 +84,7 @@ python scripts/110_dashboard_html.py          # tableau de bord HTML autonome
 
 Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal), `50_structure_graphe.py` (structure du graphe, demande `pip install igraph`).
 
-**LLM (facultatif).** Pour relancer l'essai avec un vrai LLM : installer [Ollama](https://ollama.com), puis `ollama pull qwen2.5:3b` et `python scripts/90_workflow_langgraph.py --llm ollama` (environ 21 s par transaction sur CPU). Le client LLM est interchangeable (`--llm aucun | faux | faux_invalide | ollama`).
+**LLM (facultatif).** Pour relancer l'essai avec un vrai LLM : installer [Ollama](https://ollama.com), puis `ollama pull qwen2.5:3b` et `python scripts/90_workflow_langgraph.py --llm ollama` (environ 21 s par transaction sur CPU). Le client LLM est interchangeable (`--llm aucun | faux | faux_invalide | ollama | ollama_outils`). Mode agentique (le LLM choisit d'appeler deux outils, boucle bornée, une relance, repli sur les règles) : `python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion` (environ 53 s par transaction sur CPU).
 
 **Régénérer le split et les scores de A (très facultatif).** Le notebook `exploration.ipynb` part du fichier PaySim d'origine (`PS_20174392719_1491204439457_log.csv`, à télécharger sur Kaggle et à placer dans `data/` ; ignoré par Git). Il a besoin de `data/graph_features.parquet` (étape ci-dessus). Les scripts de B n'en ont pas besoin : ils partent des fichiers fournis.
 
@@ -108,7 +108,30 @@ Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal
 - Le graphe de PaySim est un ensemble d'étoiles indépendantes : PageRank et Louvain n'apportent rien par rapport au degré entrant.
 - Neo4j / GDS n'ont pas été utilisés (plan B prévu : pandas, numpy, igraph) ; l'arbitre n'a donc pas de requêtes Cypher.
 - Le taux de fraude évolue fortement entre train, validation et test (dérive) ; la calibration en zone « autoriser » n'y résiste pas complètement.
-- L'évaluation du LLM est exploratoire (un modèle, un prompt, 100 transactions, un run).
+- L'évaluation du LLM est exploratoire (un modèle, 100 transactions sans outils puis 30 avec outils, un run par essai).
 - Le tableau de bord et la démonstration affichent des résultats déjà calculés ; ils ne traitent pas de transactions en direct.
 
 Détail complet dans `docs/rapport_B.md`, section 9.
+
+# Audit des justifications et traces
+
+Le workflow écrit aussi une trace JSONL (une ligne par transaction) dans
+`results/traces_workflow.jsonl`. Pour choisir un autre chemin :
+
+```bash
+python scripts/90_workflow_langgraph.py --llm faux --n 10 --sortie results/plomberie.parquet --trace-jsonl results/plomberie.jsonl
+```
+
+En mode `ollama_outils`, la trace contient aussi les outils appelés par le LLM (`outils_appeles`, `llm_outils_json`), le nombre de tours et la relance.
+
+Le contrôle de cohérence rejette une décision LLM incompatible avec `p_arbitre`
+et les seuils de l'arbitre à règles ; le comportement de repli reste déterministe.
+La grille humaine des justifications et son mode d'emploi se trouvent dans
+`docs/grille_justifications.md`. Pour préparer le CSV à noter, fournir deux
+journaux sans labels contenant les mêmes transactions :
+
+```bash
+python scripts/130_eval_justifications.py data/decisions_arbitre.parquet data/decisions_llm.parquet
+```
+
+La grille évalue les explications, pas la performance de détection.

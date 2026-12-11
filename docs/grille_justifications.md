@@ -26,7 +26,7 @@ Le fichier `results/grille_justifications_outils_v2_note.csv` contient 30 paires
 
 La pré-notation signale des affirmations factuelles à vérifier pour les transactions `6348698`, `6300615`, `6362403`, `6296135`, `6281987` et `6272958`. Les décisions restent cohérentes avec `p_arbitre` dans les 30 traces; les zéros portent sur l’ancrage et/ou l’absence d’invention, pas sur la cohérence de la décision.
 
-**Transparence :** cette pré-notation a été préparée avec l’assistance de Codex à partir des artefacts du dépôt. Comme le script 130 est prévu pour une évaluation humaine, le membre A doit relire les six lignes signalées et valider les notes avant de présenter ce tableau comme une évaluation humaine indépendante.
+**Transparence :**une première pré-notation a été préparée avec l'assistance de Codex à partir des artefacts du dépôt. Les deux membres du groupe ont ensuite relu les 60 lignes et corrigé les notes, dont les six lignes signalées (6348698, 6300615, 6362403, 6296135, 6281987, 6272958). Le tableau est donc une évaluation humaine de la grille.
 
 ## Contrôle automatique distinct
 

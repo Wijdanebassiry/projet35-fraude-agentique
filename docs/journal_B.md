@@ -50,7 +50,7 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 90 `--llm ollama_outils --n 5 --sans-suggestion` (après corrections) | 5 réponses valides, 5 transactions avec appel d'outil, 0 repli ; 382 s |
 | Script 90 `--llm ollama_outils --n 30 --sans-suggestion` (version 2 de la boucle) | 30 réponses valides, 0 repli, 1 relance ; voir section 4.12 |
 | Script 100 sur l'essai de la version 2 (`--nom llm_outils_v2`) | Exécuté : accord avec les règles 100 %, coût 14,5 contre 14,5 |
-| Script 130 : gabarit de grille 0/1 des justifications (règles et LLM, mêmes 30 transactions) | Gabarit généré (60 justifications) ; notation non réalisée dans le délai |
+| Script 130 : gabarit de grille 0/1 des justifications (règles et LLM, mêmes 30 transactions) | Gabarit généré (60 justifications), puis noté (`results/grille_justifications_outils_v2_note.csv`) ; moyennes en section 6.6 du rapport |
 
 Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`, `sortie_90.txt`, `sortie_95.txt`, `sortie_100_llm.txt`, `sortie_100_llm_sans_sugg.txt`, `sortie_100_analyse_A.txt`, `sortie_100_analyse_B.txt`, `sortie_demo.txt`.
 
@@ -256,7 +256,7 @@ Limites de cette évaluation : un seul modèle (3 milliards de paramètres, quan
 - **Latence** : 53 s en moyenne par transaction (somme des appels au LLM), soit environ 53 heures pour les 3 580 transactions de la zone grise du test. Le LLM reste inutilisable sur toute la zone grise avec ce matériel.
 - **Justifications** (observation sur trois exemples, sans valeur statistique) : 6330651 cite le risque 0,058 et un facteur chiffré ; 6348698 parle d'un « risque calibré élevé » et d'« activités récentes inconnues » ; 6313126 déclare `dest_gap_last_in` « non disponible ». Pour 6313126, la trace montre que `voisinage_destinataire` a été appelé et a renvoyé `dest_gap_last_in` = NaN (destinataire jamais vu : 0 réception passée) ; la formule « non disponible » du LLM est donc exacte.
 
-**Fichiers produits.** `data/decisions_outils_sans_sugg.parquet` et `results/traces_outils_sans_sugg.jsonl` (essai B) ; `data/decisions_outils_v2.parquet` et `results/traces_outils_v2.jsonl` (essai C) ; `data/essai_5.parquet` et `results/traces_essai5.jsonl` (5 transactions) ; `results/llm_analyse_outils_v2.csv` (analyse de l'essai C) ; `results/grille_justifications_outils_v2.csv` (gabarit de 60 justifications à noter). Le script 100 écrit toujours dans `results/llm_analyse.csv` : l'ancien fichier a été restauré avec `git checkout` après copie du nouveau.
+**Fichiers produits.** `data/decisions_outils_sans_sugg.parquet` et `results/traces_outils_sans_sugg.jsonl` (essai B) ; `data/decisions_outils_v2.parquet` et `results/traces_outils_v2.jsonl` (essai C) ; `data/essai_5.parquet` et `results/traces_essai5.jsonl` (5 transactions) ; `results/llm_analyse_outils_v2.csv` (analyse de l'essai C) ; `results/grille_justifications_outils_v2.csv` (gabarit de 60 justifications ; version notée : `results/grille_justifications_outils_v2_note.csv`). Le script 100 écrit toujours dans `results/llm_analyse.csv` : l'ancien fichier a été restauré avec `git checkout` après copie du nouveau.
 
 **Problèmes rencontrés.** Paquets absents de l'environnement virtuel (`langgraph`, `scikit-learn`) ; `pip install -r requirements.txt` trop long, remplacé par l'installation des seuls paquets nécessaires au script 90. Dans la version du script 90 reçue du membre A, les champs `llm_coherent`, `llm_erreur`, `llm_tours` et `llm_latence_s` n'étaient pas déclarés dans `FraudState` : ils ont été ajoutés avec les nouveaux champs (`outils_appeles`, `llm_relance`, `llm_outils_json`) pour qu'ils figurent dans le journal.
 
@@ -342,7 +342,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Variante où le LLM choisit lui-même les outils : réalisée (section 4.12), après une première décision de l'abandonner. Outils `historique_emetteur` et `voisinage_destinataire` via `/api/chat`, plafond de tours, une relance, repli sur les règles, trace JSONL, 10 tests.
 - [x] Essais sur 30 transactions (versions 1 et 2) et analyse par le script 100.
 - [x] Gabarit de la grille 0/1 des justifications généré (60 lignes).
-- [x] Grille `results/grille_justifications_outils_v2.csv` : notation non réalisée dans le délai, gabarit fourni (limite assumée dans le rapport, section 6.6).
+- [x] Grille notée : `results/grille_justifications_outils_v2_note.csv` (60 justifications, 240 notes) ; moyennes dans la section 6.6 du rapport. Notation : notée par Wijdane Bassiry et Grandi Soukaina, chacun sur l'ensemble des 60 lignes.
 - [x] Transaction 6313126 : `voisinage_destinataire` a bien été appelé et a renvoyé `dest_gap_last_in` = NaN (destinataire jamais vu) ; la justification « non disponible » du LLM est exacte.
 - [x] `python -m pytest scripts/test_arbitre_agentique.py` : 10 tests passent sur le poste (11/12/2026).
 
