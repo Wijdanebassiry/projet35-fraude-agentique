@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 10/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire.
+Dernière mise à jour : 11/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire. La boucle d'outils du LLM (mode agentique `--llm ollama_outils`) et ses essais figurent en section 4.12.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -18,6 +18,7 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 
 - **Neo4j et Docker mis en pause.** Le téléchargement de l'image (~313 Mo) n'a pas pu aboutir : la connexion plafonnait à environ 17 Ko/s et coupait régulièrement. Les features sont donc calculées en pandas/numpy. Neo4j reste un objectif si l'image peut être récupérée (par exemple via une archive `docker save` du membre A).
 - **Décision finale sur Neo4j (10/12/2026) : plan B conservé.** Neo4j, GDS et les requêtes Cypher n'ont pas été utilisés ; le plan de travail prévoyait ce repli (pandas, numpy, igraph) si GDS posait problème. Conséquences : l'arbitre n'a pas de requêtes Cypher, ses outils sont des consultations de tables calculées sur le passé ; PageRank, Louvain et composantes connexes ont été mesurés avec igraph (script 50). À écrire comme limite dans le rapport.
+- **Arbitre agentique (11/12/2026).** Le LLM peut choisir d'appeler deux outils (`historique_emetteur`, `voisinage_destinataire`) via l'API `/api/chat` d'Ollama (mode `--llm ollama_outils`). Choix de conception : (1) outils sans paramètre, liés par le code à la transaction en cours (le LLM ne peut lire ni une autre transaction ni le futur) ; (2) outils consultables une seule fois, puis réponse finale imposée au format JSON par un schéma ; (3) plafond de 4 tours (`--max-turns`) ; (4) contrôle de cohérence du membre A (`verifier_coherence`) et une seule relance avec son message d'erreur, puis repli sur les règles. Aucune règle de cohérence ni validation n'est dupliquée dans mon module : elles sont injectées depuis les fichiers du membre A.
 - **Calcul vectorisé** (tri par destinataire, sommes cumulées, recherche dans des tableaux triés) plutôt que des boucles : le script 10 s'exécute en quelques secondes sur 2,77 millions de lignes.
 - **Ordre de référence** (`step`, `transaction_id`) : pour une transaction t, seules les lignes strictement avant t sont utilisées, y compris à l'intérieur d'un même step.
 - **Labels avec retard de 24 steps** pour les features `dest_known_fraud_*`.
@@ -42,6 +43,14 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 100 : comparaison du LLM, des règles, de « tout vérifier » et de « tout bloquer » sur les mêmes transactions | Exécuté pour les deux conditions, voir section 4.10 |
 | Démonstration `demo_membre_B.py` / `demo_membre_B.ipynb` (lit les résultats déjà calculés, aucun recalcul lourd) | Exécutée, chiffres identiques à ceux du journal ; sortie dans `docs/logs/sortie_demo.txt` |
 | Script 110 : tableau de bord HTML autonome `results/dashboard_fraude.html` | Généré et ouvert dans un navigateur : indicateurs, workflow, alertes avec détail, coûts, essai du LLM, apport du graphe |
+| `test_outils.py` : le modèle renvoie-t-il un appel d'outil ? | `qwen2.5:3b` renvoie `tool_calls` (`voisinage_destinataire`), 32 s |
+| `scripts/test_arbitre_agentique.py` : 10 tests unitaires avec faux LLM (outil puis réponse, relance puis correction, repli après deux incohérences, plafond de tours, réponse invalide, outil inconnu, erreur réseau, outils fermés après consultation, schéma de réponse imposé) | 10 tests passent (exécutés avec le contrôle de cohérence du membre A) |
+| Script 90 `--llm ollama_outils --n 3` (avec décision suggérée) | 3 réponses valides, 3 transactions avec appel d'outil, 2,0 tours, 0 relance, 0 repli ; 341 s |
+| Script 90 `--llm ollama_outils --n 30 --sans-suggestion` (version 1 de la boucle) | 9 réponses valides, 21 replis ; voir section 4.12 |
+| Script 90 `--llm ollama_outils --n 5 --sans-suggestion` (après corrections) | 5 réponses valides, 5 transactions avec appel d'outil, 0 repli ; 382 s |
+| Script 90 `--llm ollama_outils --n 30 --sans-suggestion` (version 2 de la boucle) | 30 réponses valides, 0 repli, 1 relance ; voir section 4.12 |
+| Script 100 sur l'essai de la version 2 (`--nom llm_outils_v2`) | Exécuté : accord avec les règles 100 %, coût 14,5 contre 14,5 |
+| Script 130 : gabarit de grille 0/1 des justifications (règles et LLM, mêmes 30 transactions) | Gabarit généré (60 justifications) ; notation non réalisée dans le délai |
 
 Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`, `sortie_90.txt`, `sortie_95.txt`, `sortie_100_llm.txt`, `sortie_100_llm_sans_sugg.txt`, `sortie_100_analyse_A.txt`, `sortie_100_analyse_B.txt`, `sortie_demo.txt`.
 
@@ -150,9 +159,9 @@ Graphe : `analyste_comportemental` et `detecteur_graphe` s'exécutent en parall�
 
 - Zone grise complète du test (3 580 transactions), règles seules : 0 autorisée, 3 408 à vérifier, 172 bloquées, coût 1 740 ; décisions, justifications et probabilités identiques à celles du script 80.
 - Routage vérifié sur 400 transactions du test : 372 en zone « autoriser », 5 en zone « bloquer », 23 en zone grise (mode « seuils » pour 377, « règles » pour 23) ; coût 112,0, identique aux règles seules.
-- Client LLM interchangeable (`--llm aucun | faux | faux_invalide | ollama`). Le LLM n'est appelé qu'en zone grise, à température 0 ; sa réponse doit être un JSON valide (décision autorisée, justification non vide), sinon l'arbitre se replie sur les règles. Le faux LLM valide la plomberie (200 appels, 200 réponses valides, 0 repli, coût 97,0 identique aux règles) et ne produit aucun résultat à citer ; le faux LLM invalide valide le repli (100 appels, 0 réponse valide, 100 replis, coût 49,0 identique aux règles).
+- Client LLM interchangeable (`--llm aucun | faux | faux_invalide | ollama | ollama_outils`). Le LLM n'est appelé qu'en zone grise, à température 0 ; sa réponse doit être un JSON valide (décision autorisée, justification non vide), sinon l'arbitre se replie sur les règles. Le faux LLM valide la plomberie (200 appels, 200 réponses valides, 0 repli, coût 97,0 identique aux règles) et ne produit aucun résultat à citer ; le faux LLM invalide valide le repli (100 appels, 0 réponse valide, 100 replis, coût 49,0 identique aux règles).
 - Le vrai LLM (Ollama, qwen2.5:3b) a finalement pu être téléchargé et évalué sur un échantillon : section 4.10.
-- Les « outils » (historique de l'émetteur, voisinage du destinataire) sont des consultations de tables calculées à l'avance sur le passé uniquement : leurs résultats sont injectés dans le contexte de l'arbitre, le LLM ne choisit pas quel outil appeler. Variante plus agentique possible : un premier appel où le LLM choisit les outils, puis un second avec leurs résultats.
+- Les « outils » (historique de l'émetteur, voisinage du destinataire) sont des consultations de tables calculées à l'avance sur le passé uniquement. Dans le mode par défaut, les outils sont injectés par le code. Dans le mode `ollama_outils`, le LLM choisit s'il les consulte (section 4.12).
 
 ### 4.8 Coût global sur tout le test (script 95)
 
@@ -211,6 +220,48 @@ Limites de cette évaluation : un seul modèle (3 milliards de paramètres, quan
 - **Choix par rapport au plan** : le plan prévoit Streamlit, qui est l'interface principale ; la version HTML a été ajoutée comme solution de secours, sans dépendance.
 - **Limite** : les deux outils présentent des résultats déjà calculés ; ils ne classent pas de nouvelles transactions en direct.
 
+### 4.12 Boucle d'outils du LLM (mode `--llm ollama_outils`, 11/12/2026)
+
+**Fichiers.** `scripts/arbitre_agentique.py` (nouveau : outils, boucle, relance), `scripts/test_arbitre_agentique.py` (nouveau : 10 tests), `scripts/90_workflow_langgraph.py` (modifié : mode `ollama_outils`, option `--max-turns`, champs d'état et colonnes du journal). Réutilisés sans modification : `scripts/llm_guardrails.py` (contrôle de cohérence) et `scripts/trace_jsonl.py` (trace JSONL), écrits par le membre A.
+
+**Déroulement pour une transaction de la zone grise.** (1) Le LLM reçoit le prompt sans les données des outils et les définitions des deux outils. (2) Il décide s'il les appelle ; l'hôte exécute et réinjecte les résultats. (3) Les outils sont ensuite fermés et la réponse finale est imposée au format JSON par un schéma. (4) `verifier_coherence` compare la décision à `p_arbitre` et aux seuils. (5) Si elle est incohérente, son message est renvoyé au LLM une seule fois. (6) Au second échec, ou si la réponse est invalide, si le plafond de 4 tours est atteint ou si l'appel échoue, la décision des règles est appliquée. Modes de repli enregistrés : `regles(repli_incoherent)`, `regles(repli_invalide)`, `regles(repli_max_turns)`, `regles(repli_erreur_llm)`.
+
+**Statut des essais.** Les essais de cette section ne suivent pas un protocole fixé à l'avance : la version 2 de la boucle a été décidée après avoir vu les échecs de la version 1. Les essais B et C portent sur les mêmes 30 transactions (`default_rng(0)`, sans regarder les labels, 5 fraudes), sans décision suggérée dans le prompt. L'essai A (100 transactions, sans outils) est celui de la section 4.10 ; ses coûts ne sont pas comparables à ceux de B et C.
+
+| Essai | Réponses valides et cohérentes | Replis sur les règles | Tours moyens | Relances | Coût workflow / règles |
+|---|---:|---:|---:|---:|---:|
+| 3 transactions, avec suggestion (plomberie) | 3 | 0 | 2,00 | 0 | 1,5 / 1,5 |
+| B : 30 transactions, version 1 | 9 | 21 | 2,57 | 0 | 14,5 / 14,5 |
+| 5 transactions, version 2 (plomberie) | 5 | 0 | 2,00 | 0 | 2,5 / 2,5 |
+| C : 30 transactions, version 2 | 30 | 0 | 2,03 | 1 | 14,5 / 14,5 |
+
+**Essai B (version 1) : 21 replis sur 30, durée 5 926 s (environ 99 min).**
+
+| Mode | Transactions | Tours moyens | Latence moyenne (s) | Cause |
+|---|---:|---:|---:|---|
+| `llm:ollama_outils` | 9 | 2,0 | 131,6 | réponse valide et cohérente |
+| `regles(repli_invalide)` | 11 | 3,0 | 205,1 | réponse finale inexploitable |
+| `regles(repli_max_turns)` | 5 | 4,0 | 162,2 | le modèle redemande des outils jusqu'au plafond |
+| `regles(repli_erreur_llm)` | 5 | 1,2 | 333,2 | délai de 300 s dépassé (`timed out`) |
+
+25 transactions sur 30 ont eu au moins un appel d'outil. Le coût du workflow égale celui des règles parce que tout repli reprend la décision des règles : ce chiffre n'évalue pas le LLM.
+
+**Corrections de la version 2** (décidées après l'essai B) : outils consultables une seule fois (`max_tool_rounds = 1`) ; réponse finale imposée par un schéma JSON (repli sur un JSON simple si Ollama est ancien) ; délai par appel porté de 300 s à 900 s, `keep_alive` de 30 min ; génération limitée à 300 tokens et justification demandée en moins de 40 mots ; consigne « outils une seule fois ».
+
+**Essai C (version 2).**
+
+- 30 réponses valides et cohérentes, 0 repli. Accord avec les règles : 100 % (29 « vérifier » et 1 « bloquer » identiques). Coût 14,5 pour le workflow et pour les règles ; « tout vérifier » 15,0 ; « tout bloquer » 25,0. Aucune décision différente : attendu, car le contrôle du membre A n'accepte que la décision des règles.
+- **Outils appelés** : `voisinage_destinataire` seul 13 transactions ; `historique_emetteur` seul 1 ; les deux outils 12 ; les deux outils avec un appel répété 4 (3 avec `voisinage_destinataire` répété, 1 avec quatre appels). Au total : `voisinage_destinataire` pour 29 transactions, `historique_emetteur` pour 17. Les 30 transactions ont eu au moins un appel d'outil. La pertinence du choix n'est pas évaluée.
+- **Relance** : 1 transaction. Elle s'est terminée sans repli, donc par une réponse cohérente. Un seul cas : le mécanisme fonctionne, mais aucune conclusion statistique n'est possible.
+- **Latence** : 53 s en moyenne par transaction (somme des appels au LLM), soit environ 53 heures pour les 3 580 transactions de la zone grise du test. Le LLM reste inutilisable sur toute la zone grise avec ce matériel.
+- **Justifications** (observation sur trois exemples, sans valeur statistique) : 6330651 cite le risque 0,058 et un facteur chiffré ; 6348698 parle d'un « risque calibré élevé » et d'« activités récentes inconnues » ; 6313126 déclare `dest_gap_last_in` « non disponible ». Pour 6313126, la trace montre que `voisinage_destinataire` a été appelé et a renvoyé `dest_gap_last_in` = NaN (destinataire jamais vu : 0 réception passée) ; la formule « non disponible » du LLM est donc exacte.
+
+**Fichiers produits.** `data/decisions_outils_sans_sugg.parquet` et `results/traces_outils_sans_sugg.jsonl` (essai B) ; `data/decisions_outils_v2.parquet` et `results/traces_outils_v2.jsonl` (essai C) ; `data/essai_5.parquet` et `results/traces_essai5.jsonl` (5 transactions) ; `results/llm_analyse_outils_v2.csv` (analyse de l'essai C) ; `results/grille_justifications_outils_v2.csv` (gabarit de 60 justifications à noter). Le script 100 écrit toujours dans `results/llm_analyse.csv` : l'ancien fichier a été restauré avec `git checkout` après copie du nouveau.
+
+**Problèmes rencontrés.** Paquets absents de l'environnement virtuel (`langgraph`, `scikit-learn`) ; `pip install -r requirements.txt` trop long, remplacé par l'installation des seuls paquets nécessaires au script 90. Dans la version du script 90 reçue du membre A, les champs `llm_coherent`, `llm_erreur`, `llm_tours` et `llm_latence_s` n'étaient pas déclarés dans `FraudState` : ils ont été ajoutés avec les nouveaux champs (`outils_appeles`, `llm_relance`, `llm_outils_json`) pour qu'ils figurent dans le journal.
+
+**Conclusion de la section.** Le mécanisme agentique fonctionne avec un petit modèle local à condition de borner la boucle, d'imposer le format de la réponse finale et d'allonger les délais. Il n'améliore pas les décisions : H3 reste non confirmée. Échantillon de 30 transactions et 5 fraudes, un modèle, un run par essai : aucune généralisation.
+
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
@@ -223,6 +274,8 @@ Limites de cette évaluation : un seul modèle (3 milliards de paramètres, quan
 - [x] Le graphe est un ensemble d'étoiles : PageRank équivaut au degré entrant et Louvain redonne les composantes connexes (section 6).
 - [x] Un LLM de 3 milliards de paramètres (qwen2.5:3b) répond « vérifier » pour 100 % de 100 transactions de la zone grise, avec ou sans la décision suggérée : il égale « tout vérifier » et ne bat pas les règles (section 4.10).
 - [x] Avec les seuils dérivés des coûts, l'arbitre à règles n'autorise rien en zone grise et égale presque « tout vérifier » (gain de 0,7 % du coût global à c_revue = 0,5, sections 4.6 et 4.8).
+- [x] Avec la boucle d'outils, `qwen2.5:3b` appelle des outils de lui-même (30 transactions sur 30 en version 2, avec des choix différents d'une transaction à l'autre) mais reproduit les règles à 100 %, parce que le contrôle de cohérence n'accepte que cette décision ; la fiabilité dépend des garde-fous (outils consultés une fois, réponse JSON imposée, délai 900 s) : 21 replis sur 30 en version 1, 0 en version 2 (section 4.12).
+- [x] Latence avec outils : environ 53 s par transaction, soit environ 53 h pour toute la zone grise du test.
 
 ## 6. Pourquoi PageRank et communautés n'ont pas été ajoutés aux features
 
@@ -253,11 +306,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Scripts exécutés avec Python 3.14 et pandas 3.0.0 ; `random_state=42` fixé, mais de petites différences numériques sont possibles entre machines (threads, versions).
 - Le diagnostic des soldes du destinataire est un essai unique, non optimisé.
 - Variables propres à la simulation PaySim (heure du jour, soldes) : elles rendent la fraude plus facile à détecter et doivent être traitées en ablation. La colonne `score_comportement_bal` de `behavior_scores.parquet` utilise les soldes de l'émetteur : ne pas l'utiliser dans la fusion ni dans l'arbitre.
-- Les outils de l'arbitre sont des tables précalculées dont les résultats sont injectés dans le contexte (le LLM ne choisit pas l'outil).
+- Dans le mode par défaut, les outils de l'arbitre sont des tables précalculées dont les résultats sont injectés dans le contexte (le LLM ne choisit pas l'outil). Dans le mode `ollama_outils`, le LLM choisit s'il les consulte (une seule fois), mais ni le flux du workflow, ni le nombre de tours, ni la règle de repli.
 - **Le gain de l'arbitre à règles est très faible** : coût global 7 535 contre 7 585 pour « tout vérifier » à c_revue = 0,5 (0,7 %). Il n'autorise aucune transaction en zone grise. Appris sur la validation (12,9 % de fraudes en zone grise) et appliqué à un test à 22,7 %, il est sensible à la dérive : avec le seuil de 0,0476, il perdait de l'argent (section 4.9). Le seuil de 0,025, dérivé des coûts, a été adopté après cette observation.
 - Les 289 fraudes autorisées en zone claire (coût 5 780, 76 % du coût global) dominent le coût et ne dépendent pas de l'arbitre : le seuil bas, même abaissé à 0,025, ne tient pas sous dérive (0,24 % de fraudes en zone « autoriser » en validation, 0,73 % en test).
 - Le coût d'une revue humaine (0,5) est une hypothèse du projet, confirmée par le membre A comme telle ; la revue est supposée correcte. Les conclusions sur l'arbitre dépendent de ce paramètre.
 - Évaluation du LLM exploratoire : un seul modèle de 3 milliards de paramètres sur CPU, un seul prompt, 100 transactions (21 fraudes), un seul run ; latence d'environ 21 s par transaction, qui interdit un usage sur toute la zone grise avec ce matériel.
+- Boucle d'outils (section 4.12) : échantillon de 30 transactions et 5 fraudes ; version 2 décidée après avoir vu les échecs de la version 1 ; un seul run par essai ; le contrôle de cohérence est strict, donc la décision du LLM ne peut pas différer des règles ; le choix des outils n'est pas évalué ; une seule relance observée ; 53 s par transaction.
 - Le tableau de bord (Streamlit, avec une version HTML de secours) et la démonstration affichent des résultats déjà calculés : ils ne traitent pas de nouvelles transactions en direct.
 - Neo4j, GDS et Cypher n'ont pas été utilisés (plan B prévu par le plan : pandas, numpy, igraph) : l'arbitre n'a pas de requêtes Cypher et l'apport d'une base de graphe native n'a pas été mesuré. Sur PaySim, dont le graphe est un ensemble d'étoiles, il serait probablement faible : hypothèse non testée.
 - Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
@@ -272,6 +326,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Seuil d'autorisation : seuil_bas = c_rev / c_FN = 0,025 ; seuil_haut = 1 − c_rev / c_FP = 0,5. Le membre A a recalculé ses zones et ajouté `c_rev` à `seuils.json`.
 - [x] Fichiers `data/*.parquet` : suivis par Git LFS (décision du membre A), à conserver ainsi. Les fichiers fournis ou livrés (`paysim_split`, `behavior_scores`, `risque_calibre`, `decisions_arbitre`, `decisions_llm`) sont dans le dépôt ; seuls `graph_features_base.parquet` et `graph_features.parquet` ne sont pas versionnés : ils se régénèrent avec les scripts 10 et 20 (voir `README.md`).
 - [x] Interface entre l'évaluateur (A) et l'arbitre (B) : `risque_calibre.parquet` (`transaction_id`, `split`, `isFraud`, `risque`, `raisons`) et `seuils.json`, vérifiés par le script 70.
+- [ ] Contrôle de cohérence : il n'accepte que la décision des règles. Faut-il le rendre moins strict (par exemple une marge sur le coût espéré) pour que le LLM puisse diverger, au risque de perdre la garantie d'une décision cohérente ? À trancher avec le membre A ; sans cela, H3 ne peut pas être confirmée.
 
 ## 9. À faire
 
@@ -284,7 +339,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 
 ### Vrai LLM
 - [x] Ollama installé, modèle `qwen2.5:3b` téléchargé, test à 20 transactions (511 s, 20 réponses valides), puis 100 transactions dans chaque condition (avec et sans décision suggérée) ; analyse par `scripts/100_analyse_llm.py` (section 4.10).
--[x] Variante où le LLM choisit lui-même les outils : abandonnée (le LLM ne bat pas les règles, et la latence interdit des appels supplémentaires). À citer comme perspective.
+- [x] Variante où le LLM choisit lui-même les outils : réalisée (section 4.12), après une première décision de l'abandonner. Outils `historique_emetteur` et `voisinage_destinataire` via `/api/chat`, plafond de tours, une relance, repli sur les règles, trace JSONL, 10 tests.
+- [x] Essais sur 30 transactions (versions 1 et 2) et analyse par le script 100.
+- [x] Gabarit de la grille 0/1 des justifications généré (60 lignes).
+- [x] Grille `results/grille_justifications_outils_v2.csv` : notation non réalisée dans le délai, gabarit fourni (limite assumée dans le rapport, section 6.6).
+- [x] Transaction 6313126 : `voisinage_destinataire` a bien été appelé et a renvoyé `dest_gap_last_in` = NaN (destinataire jamais vu) ; la justification « non disponible » du LLM est exacte.
+- [x] `python -m pytest scripts/test_arbitre_agentique.py` : 10 tests passent sur le poste (11/12/2026).
 
 ### Démonstration et mesures
 - [x] Démonstration (console et notebook) et tableau de bord HTML autonome (section 4.11).
@@ -295,6 +355,9 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 
 ### Rendu
 - [x] Rédiger la section du rapport (architecture, graphe, partie agentique, limites).
+- [x] Mettre à jour `docs/rapport_B.md` (sections 4.4, 4.5, 6, 7, 9, 10) et remplacer « système multi-agents » dans `app_streamlit.py`.
+- [ ] Mettre à jour les fichiers partagés avec le membre A : `docs/question_de_recherche.md` (réponse à H3) et les tableaux du `README.md`, après relecture des résultats de la section 4.12.
+- [ ] Commiter les scripts, les traces et les résultats (`git add -f` pour les Parquet de décisions ignorés), ouvrir la pull request, faire relire par le membre A.
 - [ ] Relecture croisée avec le membre A et préparation de la démonstration.
 
 ## 10. Reproduire les résultats
@@ -312,6 +375,11 @@ python scripts/80_arbitre_regles.py
 python scripts/90_workflow_langgraph.py
 python scripts/95_cout_global.py
 python scripts/100_analyse_llm.py data/decisions_llm.parquet --nom llm_avec_suggestion   # après un run du script 90 avec --llm ollama
+python test_outils.py                        # le modèle sait-il appeler un outil ? (Ollama doit tourner)
+python -m pytest scripts/test_arbitre_agentique.py   # 10 tests de la boucle d'outils, sans Ollama
+python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion --trace-jsonl results/traces_outils_v2.jsonl --sortie data/decisions_outils_v2.parquet   # environ 30 min
+python scripts/100_analyse_llm.py data/decisions_outils_v2.parquet --nom llm_outils_v2   # écrit results/llm_analyse.csv : le copier avant de le restaurer
+python scripts/130_eval_justifications.py data/decisions_arbitre.parquet data/decisions_outils_v2.parquet --sortie results/grille_justifications_outils_v2.csv
 python -m streamlit run app_streamlit.py     # tableau de bord Streamlit
 python scripts/110_dashboard_html.py        # version HTML de secours : ouvrir results/dashboard_fraude.html
 python demo_membre_B.py                      # démonstration en console

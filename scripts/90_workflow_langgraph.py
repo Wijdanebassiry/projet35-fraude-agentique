@@ -27,14 +27,21 @@ import numpy as np
 import pandas as pd
 from langgraph.graph import END, START, StateGraph
 
+import arbitre_agentique as agent
 import arbitre_lib as lib
+from llm_guardrails import verifier_coherence
+from trace_jsonl import ecrire_trace
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--llm", choices=["aucun", "faux", "faux_invalide", "ollama"], default="aucun")
+ap.add_argument("--llm", choices=["aucun", "faux", "faux_invalide", "ollama", "ollama_outils"], default="aucun")
 ap.add_argument("--n", type=int, default=0, help="taille de l'échantillon (0 = tout)")
 ap.add_argument("--toutes-zones", action="store_true", help="échantillon pris sur tout le test, pas seulement la zone grise")
 ap.add_argument("--modele", default="qwen2.5:3b", help="modèle Ollama")
 ap.add_argument("--sortie", default="data/decisions_workflow.parquet")
+ap.add_argument("--trace-jsonl", default="results/traces_workflow.jsonl",
+                help="trace auditable (une ligne JSON par transaction ; vide pour désactiver)")
+ap.add_argument("--max-turns", type=int, default=4,
+                help="plafond de tours LLM/outils (mode ollama_outils)")
 ap.add_argument("--sans-suggestion", action="store_true", help="le prompt ne contient pas la décision suggérée par les règles")
 args = ap.parse_args()
 
@@ -93,7 +100,7 @@ class OllamaLLM:
 
 
 CLIENT = {"aucun": None, "faux": FauxLLM(), "faux_invalide": FauxLLMInvalide(),
-          "ollama": OllamaLLM(args.modele)}[args.llm]
+          "ollama": OllamaLLM(args.modele), "ollama_outils": agent.OllamaChat(args.modele)}[args.llm]
 DECISIONS = {"autoriser", "verifier", "bloquer"}
 
 
@@ -144,6 +151,14 @@ class FraudState(TypedDict, total=False):
     llm_appele: bool
     llm_valide: Optional[bool]
     mode: str
+    # champs ajoutés : sans eux LangGraph ignore ces clés et le journal les perd (valeurs par défaut)
+    llm_coherent: Optional[bool]
+    llm_erreur: str
+    llm_tours: int
+    llm_latence_s: float
+    outils_appeles: str
+    llm_relance: bool
+    llm_outils_json: str
 
 
 JOURNAL = []
@@ -181,25 +196,54 @@ def arbitre(st):
     sortie = {"p_arbitre": p, "decision_regles": dec_r, "decision": dec_r,
               "justification": lib.justification_regles(ARBRE, X, p, dec_r),
               "outil_utilise": "historique_emetteur+voisinage_destinataire",
-              "llm_appele": False, "llm_valide": None, "mode": "regles"}
+              "llm_appele": False, "llm_valide": None, "llm_coherent": None,
+              "llm_erreur": "", "llm_tours": 0, "llm_latence_s": 0.0, "mode": "regles",
+              "outils_appeles": "", "llm_relance": False, "llm_outils_json": "[]"}
+    if args.llm == "ollama_outils":                          # mode agentique : le LLM choisit ses outils
+        tid = st["transaction_id"]
+        outils = {"historique_emetteur": lambda: outil_historique_emetteur(tid),      # liés à CETTE transaction
+                  "voisinage_destinataire": lambda: outil_voisinage_destinataire(tid)}
+        prompt = agent.prompt_utilisateur(st["risque"], st["raisons"], p, dec_r, S, lib.C_REVUE, args.sans_suggestion)
+        sortie.update(llm_appele=True,
+                      **agent.arbitrer(CLIENT, tid, prompt, outils, p, dec_r, sortie["justification"],
+                                       lire_reponse_llm, lambda dec, proba: verifier_coherence(dec, proba, S),
+                                       max_turns=args.max_turns))
+        return sortie
     if CLIENT is not None:                                   # le LLM n'intervient qu'ici, en zone grise
         sortie["llm_appele"] = True
+        debut_llm = time.time()
         try:
             lu = lire_reponse_llm(CLIENT.decider({"decision_regles": dec_r, "p": p}, construire_prompt(st, p, dec_r)))
         except Exception:
             lu = None
+        sortie["llm_tours"] = 1
+        sortie["llm_latence_s"] = round(time.time() - debut_llm, 3)
         if lu:
-            sortie.update(decision=lu[0], justification=lu[1], llm_valide=True, mode=f"llm:{CLIENT.nom}")
+            erreur = verifier_coherence(lu[0], p, S)
+            sortie["llm_valide"] = True
+            if erreur is None:
+                sortie.update(decision=lu[0], justification=lu[1], llm_coherent=True, mode=f"llm:{CLIENT.nom}")
+            else:
+                sortie.update(llm_coherent=False, llm_erreur=erreur, mode="regles(repli_incoherent)")
         else:
-            sortie.update(llm_valide=False, mode="regles(repli)")
+            sortie.update(llm_valide=False, llm_coherent=False,
+                          llm_erreur="Réponse LLM absente ou invalide (JSON/champs/décision/justification).",
+                          mode="regles(repli_invalide)")
     return sortie
 
 
 def journal(st):
-    JOURNAL.append({"transaction_id": st["transaction_id"], "zone": st["zone"], "decision": st["decision"],
+    evenement = {"transaction_id": st["transaction_id"], "zone": st["zone"], "decision": st["decision"],
                     "justification": st["justification"], "outil_utilise": st["outil_utilise"],
                     "llm_appele": st["llm_appele"], "llm_valide": st["llm_valide"],
-                    "p_arbitre": st["p_arbitre"], "decision_regles": st["decision_regles"], "mode": st["mode"]})
+                    "llm_coherent": st.get("llm_coherent"), "llm_erreur": st.get("llm_erreur", ""),
+                    "llm_tours": st.get("llm_tours", 0), "llm_latence_s": st.get("llm_latence_s", 0.0),
+                    "outils_appeles": st.get("outils_appeles", ""), "llm_relance": st.get("llm_relance", False),
+                    "llm_outils_json": st.get("llm_outils_json", "[]"),
+                    "p_arbitre": st["p_arbitre"], "decision_regles": st["decision_regles"], "mode": st["mode"]}
+    JOURNAL.append(evenement)
+    if args.trace_jsonl:
+        ecrire_trace(args.trace_jsonl, evenement)
     return {}
 
 
@@ -237,6 +281,8 @@ assert "isFraud" not in res.columns and res["transaction_id"].is_unique and len(
 Path(args.sortie).parent.mkdir(parents=True, exist_ok=True)
 res.to_parquet(args.sortie, index=False)
 print(f"journal écrit : {args.sortie} ({time.time() - debut:.0f} s)")
+if args.trace_jsonl:
+    print(f"trace JSONL écrite : {args.trace_jsonl}")
 print("zones :", res["zone"].value_counts().to_dict(), "| modes :", res["mode"].value_counts().to_dict())
 
 # ------------------------------------------------------------------ évaluation (labels utilisés ici seulement)
@@ -256,6 +302,11 @@ print(f"coût (c_revue={lib.C_REVUE}) : workflow {cout(res['decision'])} | règl
 if CLIENT is not None:
     print(f"LLM : {int(res['llm_appele'].sum())} appels, {int((res['llm_valide'] == True).sum())} réponses valides, "
           f"{int((res['llm_valide'] == False).sum())} replis sur les règles")
+if args.llm == "ollama_outils":
+    appelant = int((res["outils_appeles"] != "").sum())
+    print(f"Outils : {appelant}/{len(res)} transactions avec au moins un appel d'outil | relances : "
+          f"{int(res['llm_relance'].sum())} | tours moyens : {res['llm_tours'].mean():.2f} | "
+          f"replis : {res['mode'].str.startswith('regles(repli').sum()}")
 
 # ------------------------------------------------------------------ cohérence avec le script 80
 ref = Path("data/decisions_arbitre.parquet")
