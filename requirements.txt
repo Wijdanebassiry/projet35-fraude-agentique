@@ -9,4 +9,5 @@ igraph          # script 50 uniquement
 langgraph       # script 90 (workflow)
 streamlit    
 matplotlib
+pydantic>=2
 # neo4j         # si l'image Docker est récupérée
