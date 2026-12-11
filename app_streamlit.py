@@ -152,25 +152,39 @@ with t2:
 # ---------------------------------------------------------------- coûts
 with t3:
     st.subheader("Coût global sur le test, selon le coût d'une revue humaine")
-    cr = st.radio("Coût d'une revue humaine", list(CR), index=1, horizontal=True)
+    cr = st.radio("Coût d'une revue humaine", list(CR), index=1, horizontal=True, key="cout_revue_rapport")
+    st.caption("Le chiffre principal du rapport (7 535) correspond à une revue à 0,5. Le sélecteur ci-dessus met à jour les coûts pour les autres hypothèses.")
     col = CR[cr]
     clair = S["c_FN"] * fa + S["c_FP"] * int(rv["légitimes bloquées"])
     lignes = [("Tout vérifier", rv), ("Tout bloquer", rb), ("Arbitre à règles", ra)]
     try:
         import matplotlib.pyplot as plt
+<<<<<<< Updated upstream
         fig, ax = plt.subplots(figsize=(8, 3))
         fig.patch.set_alpha(0)
         ax.set_facecolor("none")
+=======
+        fond = "#171717"
+        fig, ax = plt.subplots(figsize=(8, 3), facecolor=fond)
+        ax.set_facecolor(fond)
+>>>>>>> Stashed changes
         noms = [n for n, _ in lignes]
         tot = np.array([float(r[col]) for _, r in lignes])
         ax.barh(noms, [clair] * 3, color="#66665f", label="zones claires (seuils)")
-        ax.barh(noms, tot - clair, left=[clair] * 3, color="#3552d4", label="zone grise (arbitre)")
+        ax.barh(noms, tot - clair, left=[clair] * 3, color="#6488ff", label="zone grise (arbitre)")
         for i, val in enumerate(tot):
-            ax.text(val + 80, i, fmt(val), va="center")
-        ax.set_xlim(0, tot.max() * 1.12)
-        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, frameon=False)
-        ax.set_title(f"Coût global (revue à {cr})")
+            ax.text(val + 80, i, fmt(val), va="center", color="#f2f2f2")
+        ax.set_xlim(0, tot.max() * 1.16)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, frameon=False,
+                  labelcolor="#e5e5e5")
+        ax.set_title(f"Coût global (revue à {cr})", color="#f2f2f2")
+        ax.tick_params(colors="#e5e5e5")
+        ax.grid(axis="x", color="#444444", linewidth=0.7, alpha=0.7)
+        ax.set_axisbelow(True)
+        for spine in ax.spines.values():
+            spine.set_color("#555555")
         fig.tight_layout()
+<<<<<<< Updated upstream
         gris = "#8a8a85"
         for t in [ax.title, ax.xaxis.label, ax.yaxis.label] + ax.get_xticklabels() + ax.get_yticklabels() + ax.texts:
             t.set_color(gris)
@@ -180,6 +194,9 @@ with t3:
         for t in ax.get_legend().get_texts():
             t.set_color(gris)
         st.pyplot(fig)
+=======
+        st.pyplot(fig, use_container_width=True)
+>>>>>>> Stashed changes
     except Exception as e:
         st.caption(f"Graphique indisponible : {e}")
     tab = pd.DataFrame([{"Politique sur la zone grise": n, "Autorisées": int(r["autorisées"]), "Vérifiées": int(r["vérifiées"]),
@@ -219,6 +236,7 @@ with t4:
 with t5:
     st.subheader("Ablation à protocole identique : PR-AUC sur le test")
     st.dataframe(abl, hide_index=True)
+<<<<<<< Updated upstream
     import altair as alt
     st.altair_chart(
         alt.Chart(abl).mark_bar().encode(
@@ -228,6 +246,38 @@ with t5:
         ),
         use_container_width=True,
     )
+=======
+    noms_courts = {
+        "comportement seul": "Comportement seul",
+        "comportement seul, sans l'heure": "Comportement sans heure",
+        "graphe seul (11 colonnes)": "Graphe seul",
+        "comportement + score_graphe": "Comportement + score graphe",
+        "fusion : comportement + graphe": "Fusion complète",
+        "fusion sans colonnes dest_known_fraud_*": "Fusion sans fraude connue",
+        "fusion sans l'heure": "Fusion sans heure",
+    }
+    valeurs = abl["test PR-AUC"].to_numpy(dtype=float)
+    ordre = np.argsort(valeurs)[::-1]
+    etiquettes = [noms_courts.get(abl.iloc[i]["modèle"], abl.iloc[i]["modèle"]) for i in ordre]
+    valeurs = valeurs[ordre]
+    fond = "#171717"
+    fig, ax = plt.subplots(figsize=(9, 4), facecolor=fond)
+    ax.set_facecolor(fond)
+    ax.barh(etiquettes, valeurs, color="#80c4ff")
+    ax.invert_yaxis()
+    ax.set_xlim(0, max(valeurs) * 1.18)
+    for i, valeur in enumerate(valeurs):
+        ax.text(valeur + 0.008, i, f"{valeur:.3f}".replace(".", ","),
+                va="center", color="#f2f2f2")
+    ax.set_xlabel("PR-AUC sur le test", color="#e5e5e5")
+    ax.tick_params(colors="#e5e5e5")
+    ax.grid(axis="x", color="#444444", linewidth=0.7, alpha=0.7)
+    ax.set_axisbelow(True)
+    for spine in ax.spines.values():
+        spine.set_color("#555555")
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=True)
+>>>>>>> Stashed changes
     st.info("Pris seul, le graphe est faible ; combiné au comportement il améliore la détection, mais ce gain vient de comptages liés à "
             "l'ancienneté des comptes, pas d'un effet de réseau : le graphe de PaySim est un ensemble d'étoiles (PageRank équivaut au degré "
             "entrant, Louvain redonne les composantes connexes).")
