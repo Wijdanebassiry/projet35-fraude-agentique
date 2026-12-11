@@ -359,9 +359,14 @@ Au total, `voisinage_destinataire` a été consulté pour 29 transactions et `hi
 
 ### 6.6. Qualité des justifications
 
-La décision étant la même que celle des règles, c'est la justification qui distingue le LLM. Une grille binaire 0/1 a été préparée pour les comparer (`results/grille_justifications_outils_v2.csv` : 60 justifications, soit 30 produites par les règles et 30 par le LLM sur les mêmes transactions). Les notes devaient être attribuées manuellement par les deux membres du groupe.
+La décision étant la même que celle des règles, c'est la justification qui distingue le LLM. Une grille binaire 0/1 (quatre critères : ancrage dans les données, cohérence avec la décision, absence d'affirmation inventée, lisibilité) a été appliquée aux 60 justifications (`results/grille_justifications_outils_v2_note.csv` : 30 produites par les règles et 30 par le LLM, sur les mêmes transactions). Notation : grille remplie par Wijdane Bassiry et Grandi Soukaina, chacun sur l'ensemble des 60 lignes ; les désaccords ont été discutés et tranchés ensemble.
 
-La notation de la grille n'a pas pu être réalisée dans le délai ; le gabarit (60 justifications) est fourni dans `results/grille_justifications_outils_v2.csv`. La comparaison de la qualité des justifications reste donc qualitative.
+| Source | Ancrage | Cohérence | Sans invention | Lisibilité |
+|---|---:|---:|---:|---:|
+| Règles | 1,00 | 1,00 | 1,00 | 1,00 |
+| LLM | 0,80 | 1,00 | 0,80 | 1,00 |
+
+Les justifications des règles sortent d'un gabarit déterministe qui cite toujours des valeurs réelles : le score maximal est attendu. Pour le LLM, le nombre de justifications notées 0 sur 30 est de 6 pour l'ancrage, 0 pour la cohérence, 6 pour l'absence d'invention et 0 pour la lisibilité. La notation est subjective et porte sur 30 justifications : elle indique une tendance, pas une mesure précise.
 
 À titre d'observation qualitative (trois justifications de l'essai C, sans valeur statistique) :
 
@@ -369,7 +374,7 @@ La notation de la grille n'a pas pu être réalisée dans le délai ; le gabarit
 - transaction 6348698 : parle d'un « risque calibré élevé » et d'« activités récentes inconnues », sans valeur précise, alors que la transaction est en zone grise ;
 - transaction 6313126 : indique que `dest_gap_last_in` est « non disponible ». Ce n'est pas une erreur : la trace montre que `voisinage_destinataire` a été appelé et a renvoyé une valeur manquante pour cette variable, le destinataire n'ayant jamais reçu de transaction (0 réception passée, ancienneté 0).
 
-La qualité des explications est donc inégale. C'est un point qu'une notation par la grille permettrait de mesurer.
+La qualité des explications est donc inégale. La grille ci-dessus en donne une mesure approximative.
 
 ### 6.7. Bilan de l'expérimentation
 

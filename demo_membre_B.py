@@ -5,7 +5,7 @@ matplotlib.use('Agg')
 def display(x):
     print(x.to_string() if hasattr(x, 'to_string') else x)
 
-print("\n# Démonstration : système multi-agents de détection de fraude (membre B)\n\nProjet 35, PaySim. Ce notebook **ne recalcule rien de lourd** : il lit les résultats déjà produits par les scripts (`data/`, `results/`) et montre le système tel qu'il fonctionne :\n\n1. le workflow et les zones de décision ;\n2. les alertes et le détail d'une décision (risque, raisons, arbitre, justification) ;\n3. les coûts de chaque politique ;\n4. l'essai du vrai LLM et ses limites.\n\nLes labels (`isFraud`) ne sont affichés qu'à titre d'évaluation : le système ne les lit jamais pour décider.\n")
+print("\n# Démonstration : workflow à faible autonomie de détection de fraude (membre B)\n\nProjet 35, PaySim. Ce notebook **ne recalcule rien de lourd** : il lit les résultats déjà produits par les scripts (`data/`, `results/`) et montre le système tel qu'il fonctionne :\n\n1. le workflow et les zones de décision ;\n2. les alertes et le détail d'une décision (risque, raisons, arbitre, justification) ;\n3. les coûts de chaque politique ;\n4. l'essai du vrai LLM et ses limites.\n\nLes labels (`isFraud`) ne sont affichés qu'à titre d'évaluation : le système ne les lit jamais pour décider.\n")
 
 print('\n## 0. Chargement\n')
 

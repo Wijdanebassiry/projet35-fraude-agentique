@@ -54,8 +54,8 @@ except Exception as e:
     st.stop()
 
 # ---------------------------------------------------------------- en-tête et indicateurs
-st.title("Détection de fraude transactionnelle workflow à faible autonomie")
-st.caption("Projet 35 · PaySim · système workflow à faible autonomie (membre B) · résultats sur le jeu de test")
+st.title("Détection de fraude transactionnelle multi-signaux")
+st.caption("Projet 35 · PaySim · workflow à faible autonomie, deux analyses parallèles (membre B) · résultats sur le jeu de test")
 
 zt = zones[zones["split"] == "test"].set_index("zone")
 zv = zones[zones["split"] == "val"].set_index("zone")
