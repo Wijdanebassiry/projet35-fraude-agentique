@@ -1,0 +1,17 @@
+split,definition,classe,n_tx,fraudes,n_zone_claire,fraudes_zone_claire,taux_fraude_pour_mille,part_des_fraudes_zone_claire
+test,volume du step (non causal),<= 30,1089,1044,184,169,958.7,0.585
+test,volume du step (non causal),31-100,553,102,285,10,184.4,0.035
+test,volume du step (non causal),101-500,3471,152,2884,36,43.8,0.125
+test,volume du step (non causal),> 500,38437,302,36103,74,7.9,0.256
+test,volume du step précédent (causal),<= 30,24801,1100,22103,184,44.4,0.637
+test,volume du step précédent (causal),31-100,1347,116,1101,7,86.1,0.024
+test,volume du step précédent (causal),101-500,1233,110,1074,27,89.2,0.093
+test,volume du step précédent (causal),> 500,15990,264,15089,70,16.5,0.242
+val,volume du step (non causal),<= 30,490,468,73,67,955.1,0.368
+val,volume du step (non causal),31-100,559,106,147,3,189.6,0.016
+val,volume du step (non causal),101-500,3270,154,2447,19,47.1,0.104
+val,volume du step (non causal),> 500,76761,324,73944,93,4.2,0.511
+val,volume du step précédent (causal),<= 30,32476,430,30506,64,13.2,0.352
+val,volume du step précédent (causal),31-100,2713,92,2510,3,33.9,0.016
+val,volume du step précédent (causal),101-500,4588,142,4090,8,31.0,0.044
+val,volume du step précédent (causal),> 500,41275,360,39502,104,8.7,0.571

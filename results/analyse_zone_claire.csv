@@ -1,0 +1,23 @@
+dimension,modalite,n_zone_claire,fraudes,taux_pour_mille,part_des_fraudes_manquees
+type,CASH_OUT,31749,289,9.1,1.0
+type,TRANSFER,7707,0,0.0,0.0
+tranche_montant,"(7.5889999999999995, 64023.54]",7892,79,10.01,0.273
+tranche_montant,"(64023.54, 127975.23]",7891,58,7.35,0.201
+tranche_montant,"(127975.23, 204957.03]",7891,35,4.44,0.121
+tranche_montant,"(204957.03, 329415.71]",7891,49,6.21,0.17
+tranche_montant,"(329415.71, 15222880.76]",7891,68,8.62,0.235
+tranche_risque,"[-1e-09, 0.002)",11775,40,3.4,0.138
+tranche_risque,"[0.002, 0.005)",21432,161,7.51,0.557
+tranche_risque,"[0.005, 0.01)",5956,78,13.1,0.27
+tranche_risque,"[0.01, 0.015)",292,10,34.25,0.035
+tranche_risque,"[0.015, 0.025)",1,0,0.0,0.0
+periode_steps,"(600.859, 624.5]",4769,49,10.27,0.17
+periode_steps,"(624.5, 648.0]",3341,58,17.36,0.201
+periode_steps,"(648.0, 671.5]",4712,43,9.13,0.149
+periode_steps,"(671.5, 695.0]",22077,49,2.22,0.17
+periode_steps,"(695.0, 718.5]",4504,37,8.21,0.128
+periode_steps,"(718.5, 742.0]",53,53,1000.0,0.183
+plage_horaire,0-5 h,195,6,30.77,0.021
+plage_horaire,6-11 h,5605,63,11.24,0.218
+plage_horaire,12-17 h,19621,115,5.86,0.398
+plage_horaire,18-23 h,14035,105,7.48,0.363

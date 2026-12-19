@@ -1,0 +1,7 @@
+c_revue,référence,coût_référence,coût_arbitre,gain_observé,IC95_bas,IC95_haut,intervalle_exclut_0,part_tirages_gain_positif
+0.25,tout vérifier,6690.0,6683.0,7.0,-4.0,17.2,False,0.894
+0.25,tout bloquer,8563.0,6683.0,1880.0,1802.2,1960.3,True,1.0
+0.5,tout vérifier,7585.0,7535.0,50.0,37.0,63.0,True,1.0
+0.5,tout bloquer,8563.0,7535.0,1028.0,972.0,1079.5,True,1.0
+1.0,tout vérifier,9375.0,9239.0,136.0,114.0,160.0,True,1.0
+1.0,tout bloquer,8563.0,9239.0,-676.0,-728.0,-628.0,True,0.0

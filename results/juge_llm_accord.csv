@@ -1,0 +1,13 @@
+source,critere,n,humain_moyenne,juge_moyenne,accord_brut,kappa_cohen,humain0_juge1,humain1_juge0,humain0
+toutes,ancrage,60,0.9,0.55,0.65,0.239,0,21,6
+toutes,coherence,60,1.0,1.0,1.0,,0,0,0
+toutes,sans_invention,60,0.9,1.0,0.9,0.0,6,0,6
+toutes,lisibilite,60,1.0,1.0,1.0,,0,0,0
+regles,ancrage,30,1.0,1.0,1.0,,0,0,0
+regles,coherence,30,1.0,1.0,1.0,,0,0,0
+regles,sans_invention,30,1.0,1.0,1.0,,0,0,0
+regles,lisibilite,30,1.0,1.0,1.0,,0,0,0
+llm,ancrage,30,0.8,0.1,0.3,0.054,0,21,6
+llm,coherence,30,1.0,1.0,1.0,,0,0,0
+llm,sans_invention,30,0.8,1.0,0.8,0.0,6,0,6
+llm,lisibilite,30,1.0,1.0,1.0,,0,0,0
