@@ -40,6 +40,7 @@ Tableau complet : [`docs/tableau_final.md`](docs/tableau_final.md) · sensibilit
 | Boucle d'outils du LLM | `scripts/arbitre_agentique.py` | Le LLM choisit d'appeler les outils ; `max_turns = 4`, une relance, repli sur les règles | 18 tests (`test_arbitre_agentique.py`) ; journal 4.12 |
 | Garde-fou assoupli | `scripts/llm_guardrails.py` (`controler_decision`) | Accepte une décision du LLM si l'écart de coût espéré avec les règles est ≤ 0,5 et si le sens des seuils est respecté ; champ `ecart_regles` | journal 4.13 |
 | Planificateur | `scripts/planificateur.py` | Un appel LLM produit un plan JSON `{step, description, tool, args}`, validé par Pydantic ; une relance ; exécution par l'hôte via MCP | 20/20 plans valides, 6 séquences d'outils distinctes (journal 4.14) ; non branché dans le workflow |
+| Topologie superviseur | `scripts/superviseur.py` | Deux agents LLM spécialisés (prompt, outil et contexte propres) ; l'arbitre joue le superviseur et reçoit les deux avis | 13 tests (`test_superviseur.py`) ; 30/30 réponses valides, 0 repli (journal 4.15) |
 
 ## Résultats des essais agentiques (qwen2.5:3b, CPU, un run par essai)
 
@@ -49,6 +50,7 @@ Tableau complet : [`docs/tableau_final.md`](docs/tableau_final.md) · sensibilit
 | LLM avec outils, contrôle strict (4.12, essai C) | 30 | 30 | 0 | 14,5 / 14,5 | 53 s |
 | Protocole H3 : LLM + outils MCP, contrôle assoupli (4.13) | 100 | 97 | 3 | 50,0 / 49,0 (écart +1,0, IC 95 % [0,0 ; 2,0]) | 61,8 s |
 | Planificateur (4.14) | 20 | 20 plans valides | 0 relance | pas de décision, plan seul | 22,7 s |
+| Topologie superviseur (4.15) | 30 | 30 (agents et superviseur) | 0 | 15,0 / 14,5 (écart +0,5) | 65,0 s |
 
 Lecture : dans les 100 transactions de la zone grise, les règles n'autorisent aucune transaction (98 vérifiées, 2 bloquées). Le coût de l'échantillon est donc presque uniquement du coût de revue : le LLM ne peut pas gagner, seulement égaler (« tout vérifier ») ou perdre. H3 n'est pas soutenue.
 
@@ -120,6 +122,9 @@ python scripts/test_planificateur.py         # 17 tests du planificateur
 python -m pytest scripts/test_arbitre_agentique.py   # 18 tests de la boucle d'outils
 python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion --trace-jsonl results/traces_outils_v2.jsonl --sortie data/decisions_outils_v2.parquet
 python scripts/150_essai_planificateur.py --n 20 --sans-suggestion   # environ 8 min (Ollama doit tourner)
+python scripts/test_superviseur.py           # 13 tests de la topologie superviseur
+python scripts/170_topologie_superviseur.py --n 30 --sans-suggestion   # topologie superviseur, environ 33 min (Ollama doit tourner)
+python scripts/165_courbe_tokens.py results/traces_protocole_H3_llm.jsonl   # courbe des jetons par tour
 python scripts/90_workflow_langgraph.py --llm ollama_outils --n 100 --sans-suggestion --sortie data/decisions_protocole_H3_llm.parquet --trace-jsonl results/traces_protocole_H3_llm.jsonl   # protocole H3, environ 1 h 45
 python scripts/140_analyse_protocole_h3.py   # comparaison LLM / règles, bootstrap par blocs
 ```
@@ -141,7 +146,7 @@ Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal
 ├── data/                            parquet (Git LFS), seuils.json
 ├── docs/                            rapports, journaux, contrat, question de recherche, protocole_H3.md, logs/
 ├── results/                         tableaux CSV, traces JSONL, graphiques, dashboard_fraude.html
-└── scripts/                         scripts 10 à 150 du membre B (+ 160 : bootstrap des coûts du membre A) (dont serveur MCP, planificateur, tests)
+└── scripts/                         scripts 10 à 170 du membre B (+ 160 : bootstrap des coûts du membre A) (dont superviseur, serveur MCP, planificateur, courbe des jetons, tests)
 ```
 
 ## Limites principales
@@ -150,7 +155,7 @@ Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal
 - Le graphe de PaySim est un ensemble d'étoiles indépendantes : PageRank et Louvain n'apportent rien par rapport au degré entrant.
 - Neo4j / GDS n'ont pas été utilisés (plan B prévu : pandas, numpy, igraph) ; l'arbitre n'a donc pas de requêtes Cypher.
 - Le taux de fraude évolue fortement entre train, validation et test (dérive) ; la calibration en zone « autoriser » n'y résiste pas complètement.
-- L'évaluation du LLM est exploratoire (un modèle, un run par essai : 100 transactions sans outils, 30 avec outils, puis protocole H3 sur 100 transactions avec outils MCP et contrôle assoupli ; le planificateur sur 20 transactions).
+- L'évaluation du LLM est exploratoire (un modèle, un run par essai : 100 transactions sans outils, 30 avec outils, puis protocole H3 sur 100 transactions avec outils MCP et contrôle assoupli ; le planificateur sur 20 transactions ; la topologie superviseur sur 30 transactions).
 - Le tableau de bord et la démonstration affichent des résultats déjà calculés ; ils ne traitent pas de transactions en direct.
 
 Détail complet dans `docs/rapport_B.md`, section 9.

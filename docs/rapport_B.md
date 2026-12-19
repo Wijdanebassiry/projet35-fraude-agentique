@@ -296,6 +296,27 @@ Les 6 séquences sont : `voisinage_destinataire` seul (8 transactions), `histori
 
 **Limites.** L'essai mesure la validité et la diversité des plans, pas la qualité des décisions : le plan ne décide pas, et le planificateur n'est pas branché dans le workflow `90_workflow_langgraph.py`. Un seul modèle, un seul prompt, un seul run, 20 transactions : résultat non généralisable.
 
+### 5.6. Topologie superviseur (tâche 10)
+
+Une seconde topologie, dite superviseur, a été testée (chapitre 5, tâche 10 ; `scripts/superviseur.py`). Deux agents LLM spécialisés traitent la même transaction : l'agent comportemental (outil `historique_emetteur`) et l'agent graphe (outil `voisinage_destinataire`). Chaque agent a son propre prompt, son propre outil et un contexte étanche : il ne voit pas l'avis de l'autre. L'arbitre joue ensuite le superviseur : il reçoit les deux avis avec leurs justifications, le risque calibré, les raisons et la décision des règles, puis décide avec le contrôle assoupli, une relance et un repli sur les règles. Le module est couvert par 13 tests à faux LLM (`scripts/test_superviseur.py`).
+
+L'essai (`scripts/170_topologie_superviseur.py --n 30 --sans-suggestion`) porte sur 30 transactions tirées de la zone grise du test (`default_rng(0)`), avec `qwen2.5:3b` à température 0.
+
+| Mesure | Résultat |
+|---|---|
+| Transactions | 30 |
+| Agent comportement | 30/30 avis valides ; 27 `incertain`, 3 `legitime` ; outil appelé 30/30 ; 25,3 s ; 659 jetons entrée / 112 sortie |
+| Agent graphe | 30/30 avis valides ; 30 `incertain` ; outil appelé 30/30 ; 17,9 s ; 632 jetons entrée / 68 sortie |
+| Accord comportement / graphe | 27/30 (3 désaccords) |
+| Superviseur | 30/30 décisions `verifier` ; mode `llm:ollama_outils` 30/30 (0 repli) ; 21,8 s ; 450 jetons entrée / 66 sortie |
+| Écart moyen au coût des règles | 0,007 |
+| Divergences acceptées / absurdes | 1 / 0 |
+| Latence moyenne par transaction | 65,0 s (1 978 s pour le run, environ 33 min) |
+| Coût sur l'échantillon (c_revue = 0,5) | superviseur 15,0 ; règles seules 14,5 |
+
+- **Lecture.** Les deux agents et le superviseur répondent de façon valide sur les 30 transactions, sans repli, et chaque agent appelle son outil 30 fois sur 30. Le superviseur choisit toujours `verifier`. Les règles donnent aussi `verifier` pour 29 transactions sur 30 ; la 30e décision diffère et coûte 0 pour les règles contre 0,5 pour le superviseur. Le superviseur ne bat donc pas les règles sur cet échantillon : la topologie montre surtout que le mécanisme fonctionne (agents séparés, avis transmis, garde-fou).
+- **Limites.** 30 transactions, un seul modèle, un seul prompt, un seul run ; le coût est presque uniquement du coût de revue (30 revues sur 30) ; la qualité des avis des agents n'est pas évaluée séparément ; résultat non généralisable.
+
 ## 6. Expérimentation avec un modèle de langage
 
 ### 6.1. Objectif de l'expérimentation
@@ -407,7 +428,7 @@ La qualité des explications est donc inégale. La grille ci-dessus en donne une
 
 ### 6.7. Bilan de l'expérimentation
 
-Ces essais ne démontrent aucune amélioration de la qualité des décisions par rapport aux règles : le LLM reproduit les règles (98 % puis 100 % d'accord) ou les imite presque entièrement. Même avec le contrôle assoupli et les outils MCP (essai D), il ne diverge que 2 fois sur 100, sans gain de coût : écart +1,0, IC 95 % [+0,0 ; +2,0]. Cet intervalle (2 divergences, 6 blocs) n'est pas une preuve solide ; de plus, les règles n'autorisent aucune des 100 transactions, donc H3 ne pouvait pas être gagnée sur cet échantillon : le coût est presque uniquement du coût de revue. Le coût en temps reste élevé (61,8 s par transaction). Les essais montrent en revanche que le mécanisme agentique est réalisable avec un petit modèle local : outils servis par un serveur MCP, appel d'outils décidé par le LLM, relance après refus et repli sur les règles, à condition de borner la boucle, d'imposer le format de la réponse finale et d'allonger les délais. Les échantillons (100 transactions, 21 fraudes), un seul modèle de 3 milliards de paramètres et un seul run par essai interdisent toute généralisation. L'intérêt possible du LLM serait l'explication en langage naturel plutôt que la décision.
+Ces essais ne démontrent aucune amélioration de la qualité des décisions par rapport aux règles : le LLM reproduit les règles (98 % puis 100 % d'accord) ou les imite presque entièrement. Même avec le contrôle assoupli et les outils MCP (essai D), il ne diverge que 2 fois sur 100, sans gain de coût : écart +1,0, IC 95 % [+0,0 ; +2,0]. Cet intervalle (2 divergences, 6 blocs) n'est pas une preuve solide ; de plus, les règles n'autorisent aucune des 100 transactions, donc H3 ne pouvait pas être gagnée sur cet échantillon : le coût est presque uniquement du coût de revue. Le coût en temps reste élevé (61,8 s par transaction). Les essais montrent en revanche que le mécanisme agentique est réalisable avec un petit modèle local : outils servis par un serveur MCP, appel d'outils décidé par le LLM, relance après refus et repli sur les règles, à condition de borner la boucle, d'imposer le format de la réponse finale et d'allonger les délais. Les échantillons (100 transactions, 21 fraudes), un seul modèle de 3 milliards de paramètres et un seul run par essai interdisent toute généralisation. La topologie superviseur (section 5.6) fonctionne aussi sur le plan technique : sur 30 transactions, les deux agents et le superviseur répondent 30 fois sur 30 sans repli, mais le superviseur choisit toujours `verifier` et coûte 15,0 contre 14,5 pour les règles. L'intérêt possible du LLM serait l'explication en langage naturel plutôt que la décision.
 
 ### 6.8. Essai D : protocole H3, outils MCP et contrôle assoupli
 
@@ -445,7 +466,7 @@ Le journal contient notamment :
 - La cohérence de la réponse du LLM et le message d'erreur éventuel.
 - Le nombre de tours, la latence cumulée des appels au LLM, la liste des outils appelés (`outils_appeles`), l'indicateur de relance (`llm_relance`) et le détail des appels d'outils avec leurs résultats (`llm_outils_json`).
 
-Ces informations sont conservées dans le tableau de décisions (Parquet) et dans une trace au format JSON Lines (`scripts/trace_jsonl.py`) à raison d'une ligne par transaction, avec un horodatage. Les traces des essais de la section 6 sont `results/traces_outils_sans_sugg.jsonl` (essai B) et `results/traces_outils_v2.jsonl` (essai C). Cette journalisation facilite l'analyse des résultats, la vérification des décisions (par exemple la lecture des appels d'outils d'une transaction mal expliquée) et la préparation de la démonstration.
+Ces informations sont conservées dans le tableau de décisions (Parquet) et dans une trace au format JSON Lines (`scripts/trace_jsonl.py`) à raison d'une ligne par transaction, avec un horodatage. Les traces des essais de la section 6 sont `results/traces_outils_sans_sugg.jsonl` (essai B), `results/traces_outils_v2.jsonl` (essai C) et `results/traces_protocole_H3_llm.jsonl` (essai D) ; celle de la topologie superviseur (section 5.6) est `results/traces_topologie_superviseur.jsonl`. Cette journalisation facilite l'analyse des résultats, la vérification des décisions (par exemple la lecture des appels d'outils d'une transaction mal expliquée) et la préparation de la démonstration.
 
 Les labels de fraude ne sont pas utilisés par les nœuds de décision du workflow ; ils sont réservés à l'évaluation finale.
 
@@ -489,6 +510,8 @@ La fiabilité du mécanisme dépend du modèle : avec la première version de la
 
 Le temps de réponse sur CPU reste une limite pratique : environ 53 secondes par transaction avec les outils (61,8 s avec le serveur MCP), soit environ 53 heures pour toute la zone grise du test. Le choix d'outils du LLM n'est pas évalué, et un seul cas de relance a été observé.
 
+La topologie superviseur (section 5.6) ajoute deux agents et un superviseur : sur 30 transactions, la fiabilité est bonne (30/30 réponses valides, 0 repli), mais la latence monte à 65,0 s par transaction et le superviseur choisit toujours `verifier`, sans gain de coût (15,0 contre 14,5 pour les règles).
+
 Des expérimentations complémentaires avec d'autres modèles, des prompts différents et des critères d'évaluation plus approfondis seraient nécessaires avant d'envisager son utilisation dans une prise de décision réelle.
 
 ### 9.5. Limites du jeu de données et des hypothèses
@@ -510,6 +533,7 @@ Le coût d'une revue humaine (0,5) est une hypothèse du projet, et la revue est
 | LLM en zone grise | Testé sur 100 transactions sans outils, sur 30 transactions avec la boucle d'outils en deux versions, puis sur 100 transactions avec les outils MCP et le contrôle assoupli (protocole H3, qwen2.5:3b) |
 | Outils de l'arbitre en mode agentique | Servis par un serveur MCP en stdio (`scripts/serveur_fraude.py`), avec client MCP, ressources et prompt ; contrôle de cohérence assoupli (`controler_decision`) |
 | Planificateur (chapitre 5) | Un appel LLM par transaction produit un plan JSON validé par Pydantic (une relance), exécuté par l'hôte via MCP ; 4 outils MCP ; arrêt à la première étape en échec, pas de chaînage de données entre étapes (outils limités à `transaction_id`) ; essai sur 20 transactions (section 5.5) |
+| Topologie superviseur (chapitre 5, tâche 10) | Deux agents LLM spécialisés (prompt, outil et contexte propres) et un superviseur qui reçoit les deux avis ; 13 tests ; essai sur 30 transactions : 30/30 réponses valides, 0 repli, coût 15,0 contre 14,5 pour les règles (section 5.6) |
 
 ## 10. Conclusion
 
@@ -521,6 +545,6 @@ Réponses aux hypothèses de départ :
 - **H2, confirmée très faiblement et de façon fragile.** À la valeur de référence, l'arbitre à règles réduit le coût global de 0,7 % par rapport à « tout vérifier » (7 535 contre 7 585). Le résultat dépend du coût d'une revue et de la version du risque calibré, et l'essentiel du coût (5 780 unités) vient de fraudes autorisées en zone claire, hors de portée de l'arbitre.
 - **H3, non confirmée.** Sans outils, le LLM testé répond « vérifier » dans 100 % des cas sur 100 transactions (coût 50 contre 49). Avec la boucle d'outils stricte, il reproduit les règles à 100 % sur 30 transactions. Avec le protocole H3 (100 transactions, outils MCP, contrôle assoupli, même échantillon que 6.2), il diverge 2 fois des règles, sans décision absurde, mais avec un coût de 50,0 contre 49,0 (écart +1,0 ; IC 95 % [+0,0 ; +2,0]). Cet IC repose sur 2 divergences et 6 blocs : pas de preuve statistique solide. Les règles n'autorisant aucune des 100 transactions, le coût est presque uniquement du coût de revue : H3 ne pouvait pas être gagnée sur cet échantillon. Dans tous les cas, il n'améliore pas les décisions des règles, à un coût en temps élevé.
 
-LangGraph organise les différentes étapes du traitement, depuis les analyses parallèles jusqu'à la décision et à la journalisation, avec un repli sur les règles si le LLM échoue. Le flux est fixé par le code : le système est à faible autonomie. Dans son mode agentique optionnel, les outils sont servis par un serveur MCP et le LLM choisit s'il les consulte, dans une boucle bornée avec une relance unique et un repli sur les règles. Dans la variante planificatrice (section 5.5), un seul appel LLM produit un plan d'outils valide (20/20 sur 20 transactions), que l'hôte exécute ensuite sans appel LLM par étape ; la qualité des décisions n'est pas mesurée.
+LangGraph organise les différentes étapes du traitement, depuis les analyses parallèles jusqu'à la décision et à la journalisation, avec un repli sur les règles si le LLM échoue. Le flux est fixé par le code : le système est à faible autonomie. Dans son mode agentique optionnel, les outils sont servis par un serveur MCP et le LLM choisit s'il les consulte, dans une boucle bornée avec une relance unique et un repli sur les règles. Dans la variante planificatrice (section 5.5), un seul appel LLM produit un plan d'outils valide (20/20 sur 20 transactions), que l'hôte exécute ensuite sans appel LLM par étape ; la qualité des décisions n'est pas mesurée. Une topologie superviseur (section 5.6) a aussi été testée sur 30 transactions : les agents et le superviseur répondent sans repli (30/30), mais le superviseur choisit toujours `verifier` et ne bat pas les règles (15,0 contre 14,5).
 
 Ces résultats montrent l'intérêt d'une architecture multi-signaux pour la détection, tout en soulignant que le gain décisionnel obtenu reste limité et sensible à la dérive. Les principales pistes d'amélioration sont le recalibrage des seuils sous dérive, l'évaluation d'autres modèles de langage et le test sur un jeu de données dont le graphe est plus riche.

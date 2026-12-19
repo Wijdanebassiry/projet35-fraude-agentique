@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 18/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire. La boucle d'outils du LLM (mode agentique `--llm ollama_outils`) et ses essais figurent en section 4.12. Le serveur MCP, le contrôle de cohérence assoupli et le protocole H3 (run sur 100 transactions, analyse par bootstrap par blocs) figurent en section 4.13.
+Dernière mise à jour : 19/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire. La boucle d'outils du LLM (mode agentique `--llm ollama_outils`) et ses essais figurent en section 4.12. Le serveur MCP, le contrôle de cohérence assoupli et le protocole H3 (run sur 100 transactions, analyse par bootstrap par blocs) figurent en section 4.13. La topologie superviseur (tâche 10) et son essai sur 30 transactions figurent en section 4.15.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -22,6 +22,7 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 - **Serveur MCP (18/12/2026).** Les outils de l'arbitre et les seuils sont exposés par un serveur FastMCP en stdio (`scripts/serveur_fraude.py`, paquet `mcp>=1.30,<2`) : outils `historique_emetteur`, `voisinage_destinataire`, `fraudes_connues_destinataire` et `risque_calibre` (les deux derniers ajoutés le 18/12/2026 pour le planificateur), ressources `fraude://seuils.json` et `fraude://transaction/{id}/risque`, prompt `expliquer`.  Le client (`scripts/client_mcp.py`) lit les schémas depuis `list_tools()` ; `transaction_id` est masqué au LLM et injecté par l'hôte, les arguments fournis par le LLM sont refusés et journalisés. Version du SDK : `mcp>=1.30,<2` (le cours, chap. 4, cite le SDK 2.x ; le code utilise l'API FastMCP 1.x, testée sur Python 3.14, et 2.x n'a pas été validé ici). `pyarrow` est importé en tête pour éviter un blocage sous Windows.
 - **Contrôle de cohérence assoupli (18/12/2026).** Nouvelle fonction `controler_decision` dans `scripts/llm_guardrails.py` (l'ancienne `verifier_coherence` reste stricte) : une décision du LLM est acceptée si son coût espéré dépasse `C_regles + c_rev` d'au plus 0,5 (marge d'une revue) et si elle respecte le sens des seuils ; sinon elle est « absurde » et refusée (relance, puis repli). Nouveaux champs au journal : `ecart_regles`, `llm_absurde`, `llm_tokens_json`, `llm_tokens_prompt`, `llm_tokens_sortie`.
 - **Protocole H3 (18/12/2026).** Protocole fixé avant le run (`docs/protocole_H3.md`) : 100 transactions de la zone grise du test (`default_rng(0)`), règles seules puis LLM + outils MCP (`qwen2.5:3b`, température 0, `--sans-suggestion`), un seul run ; critère : borne basse de l'IC 95 % de `coût(LLM) − coût(règles)` strictement négative ; bootstrap par blocs de 24 steps (une journée PaySim), 2 000 tirages.
+- **Topologie superviseur (tâche 10, 19/12/2026).** `scripts/superviseur.py` : deux agents LLM spécialisés (comportement et graphe), chacun avec son prompt, son outil MCP et un contexte étanche ; l'arbitre joue le superviseur et reçoit les deux avis, le risque calibré, les raisons et la décision des règles (contrôle assoupli, une relance, repli sur les règles). Script d'essai `scripts/170_topologie_superviseur.py`, 13 tests (`scripts/test_superviseur.py`).
 - **Calcul vectorisé** (tri par destinataire, sommes cumulées, recherche dans des tableaux triés) plutôt que des boucles : le script 10 s'exécute en quelques secondes sur 2,77 millions de lignes.
 - **Ordre de référence** (`step`, `transaction_id`) : pour une transaction t, seules les lignes strictement avant t sont utilisées, y compris à l'intérieur d'un même step.
 - **Labels avec retard de 24 steps** pour les features `dest_known_fraud_*`.
@@ -58,6 +59,8 @@ python scripts/90_workflow_langgraph.py --llm ollama_outils --n 5 --sans-suggest
 | `scripts/test_serveur_mcp.py` : serveur MCP stdio (outils, ressources, prompt) sur données synthétiques, puis sur données réelles chez l'utilisateur (4 outils ; id lu dans `risque_calibre.parquet`, corrigé le 19/12/2026) | OK (`OK : serveur MCP (tools/list, resources, prompt), outils sur données réelles`) |
 | `scripts/test_planificateur.py` : 17 tests à faux LLM (plan valide, relance après erreur de validation, plan refusé, outil inconnu, argument interdit, numérotation, exécution par l'hôte, arrêt après échec) | OK, 17 tests (poste de l'utilisateur et environnement de l'agent) |
 | Script 150 : essai réel du planificateur, 20 transactions de la zone grise (`qwen2.5:3b`, `--sans-suggestion`) | 20/20 plans valides, 0 relance, 6 séquences d'outils distinctes, 468 jetons entrée / 98 sortie, 22,7 s par transaction (471 s) ; voir section 4.14 |
+| `scripts/test_superviseur.py` : 13 tests à faux LLM de la topologie superviseur (agents, superviseur, relance, repli) | OK : `13 tests topologie superviseur` (poste de l'utilisateur, 19/12/2026) |
+| Script 170 : topologie superviseur sur 30 transactions de la zone grise (`qwen2.5:3b`, `--sans-suggestion`) | 30/30 réponses valides pour chaque agent et pour le superviseur, 0 repli ; voir section 4.15 |
 | `scripts/test_arbitre_agentique.py` : 18 tests avec faux LLM (10 de la première version + 4 anciens + écart acceptable, décision absurde, seuils, jetons par tour) | 18 tests passent (poste de l'utilisateur et environnement de l'agent) |
 | Script 90 `--llm faux --n 5` après ajout des champs | 5 réponses valides, 0 divergence, 0 absurde, coût 2,5 / 2,5 ; ligne « Écarts acceptés » affichée |
 | Script 90 `--llm ollama_outils --n 3 --sans-suggestion` (nouveaux champs) | 3 réponses valides, 3 avec outil, 2,00 tours, 0 repli, 0 absurde, 1 111 jetons entrée / 332 sortie ; 218 s |
@@ -320,6 +323,29 @@ Séquences d'outils : `voisinage_destinataire` seul 8 ; `historique_emetteur` se
 
 **Réserve.** L'essai mesure la validité et la diversité des plans, pas la qualité des décisions : le plan ne décide pas et le planificateur n'est pas branché dans le workflow `90_workflow_langgraph.py`. Un seul modèle, un seul run, 20 transactions.
 
+### 4.15 Topologie superviseur (tâche 10, 19/12/2026)
+
+**Principe.** `scripts/superviseur.py` met en œuvre la topologie superviseur (chapitre 5, tâche 10) : deux agents LLM spécialisés, l'agent comportemental (outil `historique_emetteur`) et l'agent graphe (outil `voisinage_destinataire`). Chaque agent a son propre prompt, son propre outil et un contexte étanche (il ne voit pas l'avis de l'autre). L'arbitre joue le superviseur : il reçoit les deux avis avec leurs justifications, le risque calibré, les raisons et la décision des règles, puis décide avec le contrôle assoupli, une relance et un repli sur les règles.
+
+**Fichiers.** `scripts/superviseur.py`, `scripts/test_superviseur.py` (13 tests à faux LLM), `scripts/170_topologie_superviseur.py`, `docs/topologie_superviseur.mmd`. Sorties : `data/decisions_topologie_superviseur.parquet`, `results/traces_topologie_superviseur.jsonl`.
+
+**Essai.** `python scripts/test_superviseur.py` : OK, 13 tests. `python scripts/170_topologie_superviseur.py --n 30 --sans-suggestion` sur 30 transactions tirées de la zone grise du test (`default_rng(0)`, sans décision suggérée).
+
+| Mesure | Résultat |
+|---|---|
+| Transactions | 30 |
+| Agent comportement | 30/30 avis valides ; 27 `incertain`, 3 `legitime` ; outil appelé 30/30 ; 25,3 s ; 659 jetons entrée / 112 sortie |
+| Agent graphe | 30/30 avis valides ; 30 `incertain` ; outil appelé 30/30 ; 17,9 s ; 632 jetons entrée / 68 sortie |
+| Accord comportement / graphe | 27/30 (3 désaccords) |
+| Superviseur | 30/30 décisions `verifier` ; mode `llm:ollama_outils` 30/30 (0 repli) ; 21,8 s ; 450 jetons entrée / 66 sortie |
+| Écart moyen au coût des règles | 0,007 |
+| Divergences acceptées / absurdes | 1 / 0 |
+| Latence moyenne par transaction | 65,0 s (1 978 s pour le run, environ 33 min) |
+| Coût sur l'échantillon (c_revue = 0,5) | superviseur 15,0 ; règles seules 14,5 |
+
+- **Lecture.** Les deux agents et le superviseur répondent de façon valide sur les 30 transactions, sans repli, et les deux agents appellent leur outil 30 fois sur 30. Le superviseur choisit toujours `verifier`. Les règles donnent aussi `verifier` pour 29 transactions sur 30 ; la 30e décision diffère et coûte 0 pour les règles contre 0,5 pour le superviseur. Le superviseur ne bat donc pas les règles sur cet échantillon : la topologie montre surtout que le mécanisme fonctionne (agents séparés, avis transmis, garde-fou).
+- **Réserve.** 30 transactions, un seul modèle, un seul prompt, un seul run ; le coût est presque uniquement du coût de revue (30 revues sur 30) ; la qualité des avis des agents n'est pas évaluée séparément ; résultat non généralisable.
+
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
@@ -336,6 +362,7 @@ Séquences d'outils : `voisinage_destinataire` seul 8 ; `historique_emetteur` se
 - [x] Avec le contrôle assoupli et les outils MCP (protocole H3, 100 transactions), le LLM diverge 2 fois des règles (règles `bloquer` → LLM `verifier`), sans décision absurde ; coût 50,0 contre 49,0 pour les règles, IC 95 % [+0,0 ; +2,0] : H3 n'est toujours pas soutenue (section 4.13).
 - [x] Latence avec outils : environ 53 s par transaction en version 2, 61,8 s avec le serveur MCP ; environ 53 h pour toute la zone grise du test (extrapolation).
 - [x] Planificateur (section 4.14) : un seul appel LLM produit un plan JSON valide pour 20 transactions sur 20 (0 relance), avec 6 séquences d'outils distinctes ; les plans ne sont pas des décisions, le planificateur n'est pas branché dans le workflow (section 4.14). Le plan s'arrête à la première étape en échec ; pas de chaînage de données entre étapes (les outils ne prennent que `transaction_id`).
+- [x] Topologie superviseur (section 4.15) : sur 30 transactions, les deux agents et le superviseur répondent 30 fois sur 30 sans repli, chacun appelle son outil 30 fois sur 30 ; le superviseur choisit toujours `verifier` et coûte 15,0 contre 14,5 pour les règles (écart +0,5) : pas de gain de coût.
 
 ## 6. Pourquoi PageRank et communautés n'ont pas été ajoutés aux features
 
@@ -377,6 +404,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Neo4j, GDS et Cypher n'ont pas été utilisés (plan B prévu par le plan : pandas, numpy, igraph) : l'arbitre n'a pas de requêtes Cypher et l'apport d'une base de graphe native n'a pas été mesuré. Sur PaySim, dont le graphe est un ensemble d'étoiles, il serait probablement faible : hypothèse non testée.
 - Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
 - Planificateur (section 4.14) : l'essai mesure la validité et la diversité des plans, pas la qualité des décisions ; le plan ne décide pas et le planificateur n'est pas branché dans `90_workflow_langgraph.py` ; un seul modèle, un seul run, 20 transactions.
+- Topologie superviseur (section 4.15) : 30 transactions, un seul modèle, un seul run ; les deux agents et le superviseur répondent 30 fois sur 30 sans repli, mais le superviseur choisit toujours `verifier` (coût 15,0 contre 14,5 pour les règles) ; la qualité des avis des agents n'est pas évaluée ; latence de 65,0 s par transaction ; résultat non généralisable.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
 
@@ -408,6 +436,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Transaction 6313126 : `voisinage_destinataire` a bien été appelé et a renvoyé `dest_gap_last_in` = NaN (destinataire jamais vu) ; la justification « non disponible » du LLM est exacte.
 - [x] `python -m pytest scripts/test_arbitre_agentique.py` : 10 tests passent sur le poste (11/12/2026).
 - [x] Planificateur (tâche 6) : `scripts/planificateur.py` (un appel LLM par transaction, plan JSON validé par Pydantic, une relance, exécution par l'hôte via MCP), 2 outils MCP ajoutés, 17 tests (`scripts/test_planificateur.py`), essai sur 20 transactions (section 4.14).
+- [x] Topologie superviseur (tâche 10) : `scripts/superviseur.py` (deux agents spécialisés, superviseur), 13 tests (`scripts/test_superviseur.py`), essai réel sur 30 transactions (section 4.15).
 
 ### Démonstration et mesures
 - [x] Démonstration (console et notebook) et tableau de bord HTML autonome (section 4.11).
@@ -420,7 +449,8 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Rédiger la section du rapport (architecture, graphe, partie agentique, limites).
 - [x] Mettre à jour `docs/rapport_B.md` (sections 4.4, 4.5, 6, 7, 9, 10) et remplacer « système multi-agents » dans `app_streamlit.py`.
 - [x] Mettre à jour `docs/question_de_recherche.md` (réponse à H3, 18/12/2026), `docs/rapport_B.md` et `docs/tableau_final.md` avec le protocole H3 (section 4.13).
-- [x] Mettre à jour les tableaux du `README.md` (résultats, LLM/protocole H3, planificateur, commandes de reproduction) et `docs/rapport_B.md`.
+- [x] Mettre à jour les tableaux du `README.md` (résultats, LLM/protocole H3, planificateur, topologie superviseur, commandes de reproduction) et `docs/rapport_B.md`.
+- [x] Mettre à jour le journal, le rapport et le README avec les chiffres de la topologie superviseur (section 4.15).
 - [ ] Faire relire les sections 4.12, 4.13 et 4.14 par le membre A.
 - [x] Commiter les tâches 1 à 7 (serveur MCP, orchestrateur, protocole H3, garde-fou assoupli, analyse, planificateur) sur la branche `membre-b` (commit `2b43c2f`, 19/12/2026), tests unitaires passés avant fusion.
 - [x] Pousser les scripts, les traces et les résultats sur `origin/membre-b` (19/12/2026), branche `tache1-mcp` supprimée ; les Parquet de `data/` restent non versionnés.
@@ -450,6 +480,9 @@ python scripts/100_analyse_llm.py data/decisions_outils_v2.parquet --nom llm_out
 python scripts/130_eval_justifications.py data/decisions_arbitre.parquet data/decisions_outils_v2.parquet --sortie results/grille_justifications_outils_v2.csv
 python scripts/test_planificateur.py            # 17 tests du planificateur, sans Ollama
 python scripts/150_essai_planificateur.py --n 20 --sans-suggestion   # planificateur, environ 8 min (Ollama doit tourner)
+python scripts/test_superviseur.py            # 13 tests de la topologie superviseur, sans Ollama
+python scripts/170_topologie_superviseur.py --n 30 --sans-suggestion   # topologie superviseur, environ 33 min (Ollama doit tourner)
+python scripts/165_courbe_tokens.py results/traces_protocole_H3_llm.jsonl   # courbe des jetons par tour (tâche 11)
 python scripts/90_workflow_langgraph.py --llm aucun --n 100 --sortie data/decisions_protocole_H3_regles.parquet --trace-jsonl results/traces_protocole_H3_regles.jsonl
 python scripts/90_workflow_langgraph.py --llm ollama_outils --n 100 --sans-suggestion --sortie data/decisions_protocole_H3_llm.parquet --trace-jsonl results/traces_protocole_H3_llm.jsonl   # protocole H3, environ 1 h 45 (Ollama doit tourner)
 python scripts/140_analyse_protocole_h3.py   # bootstrap par blocs de 24 steps, 2 000 tirages
