@@ -317,6 +317,18 @@ L'essai (`scripts/170_topologie_superviseur.py --n 30 --sans-suggestion`) porte 
 - **Lecture.** Les deux agents et le superviseur répondent de façon valide sur les 30 transactions, sans repli, et chaque agent appelle son outil 30 fois sur 30. Le superviseur choisit toujours `verifier`. Les règles donnent aussi `verifier` pour 29 transactions sur 30 ; la 30e décision diffère et coûte 0 pour les règles contre 0,5 pour le superviseur. Le superviseur ne bat donc pas les règles sur cet échantillon : la topologie montre surtout que le mécanisme fonctionne (agents séparés, avis transmis, garde-fou).
 - **Limites.** 30 transactions, un seul modèle, un seul prompt, un seul run ; le coût est presque uniquement du coût de revue (30 revues sur 30) ; la qualité des avis des agents n'est pas évaluée séparément ; résultat non généralisable.
 
+### 5.7. Courbe des jetons par tour (tâche 11)
+
+Le script `scripts/165_courbe_tokens.py` lit les traces JSONL du workflow et calcule les jetons moyens par tour de la boucle LLM. Appliqué aux traces du protocole H3 (`results/traces_protocole_H3_llm.jsonl`, 100 transactions), il produit `results/tokens_par_tour.csv` :
+
+| Tour | Appels | Jetons entrée moyens | Jetons sortie moyens | Jetons total moyens |
+|---|---|---|---|---|
+| 1 | 100 | 524 | 260 | 784 |
+| 2 | 97 | 592 | 50 | 642 |
+
+- **Lecture.** Le tour 1, qui choisit les outils, génère en moyenne 260 jetons de sortie. 97 transactions sur 100 font un tour 2 : le prompt grossit (592 jetons d'entrée) et la sortie tombe à 50 jetons, car le tour 2 ne fait plus que rendre la décision finale. 3 transactions s'arrêtent au tour 1.
+- **Limites.** Une seule trace (protocole H3), un seul modèle ; la figure `results/tokens_par_tour.png` n'a pas été tracée (matplotlib absent sur le poste de calcul).
+
 ## 6. Expérimentation avec un modèle de langage
 
 ### 6.1. Objectif de l'expérimentation
@@ -534,6 +546,7 @@ Le coût d'une revue humaine (0,5) est une hypothèse du projet, et la revue est
 | Outils de l'arbitre en mode agentique | Servis par un serveur MCP en stdio (`scripts/serveur_fraude.py`), avec client MCP, ressources et prompt ; contrôle de cohérence assoupli (`controler_decision`) |
 | Planificateur (chapitre 5) | Un appel LLM par transaction produit un plan JSON validé par Pydantic (une relance), exécuté par l'hôte via MCP ; 4 outils MCP ; arrêt à la première étape en échec, pas de chaînage de données entre étapes (outils limités à `transaction_id`) ; essai sur 20 transactions (section 5.5) |
 | Topologie superviseur (chapitre 5, tâche 10) | Deux agents LLM spécialisés (prompt, outil et contexte propres) et un superviseur qui reçoit les deux avis ; 13 tests ; essai sur 30 transactions : 30/30 réponses valides, 0 repli, coût 15,0 contre 14,5 pour les règles (section 5.6) |
+| Courbe des jetons par tour (chapitre 5, tâche 11) | `scripts/165_courbe_tokens.py` ; traces du protocole H3 (100 transactions) : tour 1 = 100 appels, 784 jetons moyens ; tour 2 = 97 appels, 642 jetons moyens (section 5.7) |
 
 ## 10. Conclusion
 
