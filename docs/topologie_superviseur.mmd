@@ -1,0 +1,15 @@
+%% Topologie superviseur (tâche 10, chapitre 5 §4-5) : deux agents spécialisés, contexte étanche,
+%% l'arbitre joue le superviseur. Dans le workflow, chaque agent a son propre prompt et son propre outil ;
+%% le superviseur reçoit les deux avis, le risque calibré et l'estimation des règles.
+graph TD
+    T["Transaction en zone grise"] --> AC["Agent comportemental<br/>prompt propre<br/>contexte : émetteur seulement"]
+    T --> AG["Agent graphe<br/>prompt propre<br/>contexte : destinataire seulement"]
+    AC -->|"appel outil (1 fois max)"| O1["MCP historique_emetteur"]
+    AG -->|"appel outil (1 fois max)"| O2["MCP voisinage_destinataire"]
+    O1 -->|"faits passés de l'émetteur"| AC
+    O2 -->|"faits passés du destinataire"| AG
+    AC -->|"avis JSON validé (fraude / legitime / incertain)"| S["Superviseur : arbitre<br/>risque calibré + raisons + p règles"]
+    AG -->|"avis JSON validé"| S
+    S -->|"garde-fou controler_decision<br/>1 relance puis repli"| D["Décision : autoriser / verifier / bloquer"]
+    S -.->|"repli"| R["Règles de l'arbitre"]
+    R --> D
