@@ -31,6 +31,27 @@ Détail des hypothèses et réponses : [`docs/question_de_recherche.md`](docs/qu
 
 Tableau complet : [`docs/tableau_final.md`](docs/tableau_final.md) · sensibilité à c_FN : [`docs/sensibilite_c_FN.md`](docs/sensibilite_c_FN.md).
 
+## Composants agentiques (état réel)
+
+| Composant | Fichier | Ce qu'il fait | Mesure disponible |
+|---|---|---|---|
+| Serveur MCP | `scripts/serveur_fraude.py` | 4 Tools en lecture seule (`historique_emetteur`, `voisinage_destinataire`, `fraudes_connues_destinataire`, `risque_calibre`), 2 Resources (`fraude://seuils.json`, `fraude://transaction/{transaction_id}/risque`), 1 Prompt (`expliquer`) ; transport stdio | `scripts/test_serveur_mcp.py` |
+| Client MCP | `scripts/client_mcp.py` | Découverte des outils (`tools/list`) et appels (`tools/call`) pour l'orchestrateur | `results/traces_mcp.jsonl` |
+| Boucle d'outils du LLM | `scripts/arbitre_agentique.py` | Le LLM choisit d'appeler les outils ; `max_turns = 4`, une relance, repli sur les règles | 18 tests (`test_arbitre_agentique.py`) ; journal 4.12 |
+| Garde-fou assoupli | `scripts/llm_guardrails.py` (`controler_decision`) | Accepte une décision du LLM si l'écart de coût espéré avec les règles est ≤ 0,5 et si le sens des seuils est respecté ; champ `ecart_regles` | journal 4.13 |
+| Planificateur | `scripts/planificateur.py` | Un appel LLM produit un plan JSON `{step, description, tool, args}`, validé par Pydantic ; une relance ; exécution par l'hôte via MCP | 20/20 plans valides, 6 séquences d'outils distinctes (journal 4.14) ; non branché dans le workflow |
+
+## Résultats des essais agentiques (qwen2.5:3b, CPU, un run par essai)
+
+| Essai | Transactions | Réponses valides | Replis | Coût LLM / règles | Latence moyenne |
+|---|---:|---:|---:|---:|---:|
+| LLM sans outils (journal 4.10) | 100 | 100 | 0 | 50,0 / 49,0 | 21 s |
+| LLM avec outils, contrôle strict (4.12, essai C) | 30 | 30 | 0 | 14,5 / 14,5 | 53 s |
+| Protocole H3 : LLM + outils MCP, contrôle assoupli (4.13) | 100 | 97 | 3 | 50,0 / 49,0 (écart +1,0, IC 95 % [0,0 ; 2,0]) | 61,8 s |
+| Planificateur (4.14) | 20 | 20 plans valides | 0 relance | pas de décision, plan seul | 22,7 s |
+
+Lecture : dans les 100 transactions de la zone grise, les règles n'autorisent aucune transaction (98 vérifiées, 2 bloquées). Le coût de l'échantillon est donc presque uniquement du coût de revue : le LLM ne peut pas gagner, seulement égaler (« tout vérifier ») ou perdre. H3 n'est pas soutenue.
+
 ## Documents à lire
 
 | Document | Contenu |
@@ -40,6 +61,10 @@ Tableau complet : [`docs/tableau_final.md`](docs/tableau_final.md) · sensibilit
 | [`docs/journal_A.md`](docs/journal_A.md), [`docs/journal_B.md`](docs/journal_B.md) | Journaux de bord détaillés (chiffres, décisions, vérifications) |
 | [`docs/contrat_interface.md`](docs/contrat_interface.md) | Contrat de données entre les deux parties |
 | [`docs/workflow_langgraph.mmd`](docs/workflow_langgraph.mmd) | Schéma du workflow (Mermaid) |
+| [`docs/protocole_H3.md`](docs/protocole_H3.md) | Protocole fixé avant les runs pour tester H3 (LLM + outils MCP) |
+| [`docs/question_de_recherche.md`](docs/question_de_recherche.md) | Hypothèses H1 à H3 et réponses |
+| [`docs/tableau_final.md`](docs/tableau_final.md), [`docs/sensibilite_c_FN.md`](docs/sensibilite_c_FN.md) | Tableau final et sensibilité au coût d'une fraude manquée |
+| [`docs/grille_justifications.md`](docs/grille_justifications.md) | Grille humaine pour noter les justifications du LLM |
 
 ## Répartition
 
@@ -116,7 +141,7 @@ Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal
 ├── data/                            parquet (Git LFS), seuils.json
 ├── docs/                            rapports, journaux, contrat, question de recherche, protocole_H3.md, logs/
 ├── results/                         tableaux CSV, traces JSONL, graphiques, dashboard_fraude.html
-└── scripts/                         scripts 10 à 150 du membre B (dont serveur MCP, planificateur, tests)
+└── scripts/                         scripts 10 à 150 du membre B (+ 160 : bootstrap des coûts du membre A) (dont serveur MCP, planificateur, tests)
 ```
 
 ## Limites principales
