@@ -167,6 +167,8 @@ def executer_plan(plan, tid, outils: dict[str, Callable[[], dict]]):
 
     plan : Plan ou dict. outils : {nom: fonction sans argument déjà liée à la transaction courante}.
     Retourne une liste d'entrées {step, tool, description, args, resultat}.
+    Le plan s'arrête à la première étape en échec : les étapes suivantes ne sont pas exécutées.
+    (Pas de chaînage de données entre étapes : les 4 outils ne prennent que transaction_id.)
     """
     if isinstance(plan, dict):
         try:
@@ -188,4 +190,6 @@ def executer_plan(plan, tid, outils: dict[str, Callable[[], dict]]):
             except Exception as e:
                 entree["resultat"] = {"erreur": f"outil en échec : {str(e)[:150]}"}
         resultats.append(entree)
+        if isinstance(entree["resultat"], dict) and "erreur" in entree["resultat"]:
+            break
     return resultats

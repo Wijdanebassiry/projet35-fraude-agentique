@@ -10,5 +10,5 @@ langgraph       # script 90 (workflow)
 streamlit    
 matplotlib
 pydantic>=2
-mcp>=1.30,<2
+mcp>=1.30,<2   # serveur MCP ; API FastMCP 1.x (le SDK 2.x du cours, chap. 4, n'a pas été validé ici)
 # neo4j         # si l'image Docker est récupérée

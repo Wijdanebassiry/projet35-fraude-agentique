@@ -178,6 +178,24 @@ def test_execution_outil_absent():
     assert "outil inconnu" in res[0]["resultat"]["erreur"]
 
 
+def test_execution_arrete_apres_echec():
+    plan = {"steps": [
+        {"step": 1, "description": "a", "tool": "risque_calibre", "args": {"transaction_id": TID}},
+        {"step": 2, "description": "b", "tool": "historique_emetteur", "args": {"transaction_id": TID}}]}
+    appeles = []
+
+    def casse():
+        raise RuntimeError("serveur MCP arrêté")
+
+    def suivant():
+        appeles.append("historique_emetteur")
+        return {"ok": True}
+
+    res = pl.executer_plan(plan, TID, {"risque_calibre": casse, "historique_emetteur": suivant})
+    assert len(res) == 1 and "outil en échec" in res[0]["resultat"]["erreur"]
+    assert appeles == []
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     for nom, fonction in tests:

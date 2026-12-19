@@ -116,7 +116,7 @@ Contrôles et essais agentiques (sans Ollama pour les tests) :
 
 ```powershell
 python scripts/test_serveur_mcp.py           # serveur MCP : outils, ressources, prompt
-python scripts/test_planificateur.py         # 16 tests du planificateur
+python scripts/test_planificateur.py         # 17 tests du planificateur
 python -m pytest scripts/test_arbitre_agentique.py   # 18 tests de la boucle d'outils
 python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion --trace-jsonl results/traces_outils_v2.jsonl --sortie data/decisions_outils_v2.parquet
 python scripts/150_essai_planificateur.py --n 20 --sans-suggestion   # environ 8 min (Ollama doit tourner)
