@@ -417,12 +417,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Rédiger la section du rapport (architecture, graphe, partie agentique, limites).
 - [x] Mettre à jour `docs/rapport_B.md` (sections 4.4, 4.5, 6, 7, 9, 10) et remplacer « système multi-agents » dans `app_streamlit.py`.
 - [x] Mettre à jour `docs/question_de_recherche.md` (réponse à H3, 18/12/2026), `docs/rapport_B.md` et `docs/tableau_final.md` avec le protocole H3 (section 4.13).
-- [ ] Mettre à jour les tableaux du `README.md` et faire relire les sections 4.12 et 4.13 par le membre A.
-- [x] Garde-fou assoupli (tâche 7) : `controler_decision` accepte une décision du LLM dont l'écart de coût espéré avec les règles ne dépasse pas 0,5 et qui respecte le sens des seuils ; il refuse les décisions absurdes (relance, puis repli). Champ `ecart_regles` dans le journal et dans la trace JSONL (`scripts/trace_jsonl.py`). Tests dans `scripts/test_arbitre_agentique.py` (18 tests) et `scripts/test_planificateur.py` (16 tests). Essai réel sur 5 transactions de la zone grise (`--llm ollama_outils --n 5 --sans-suggestion`, 19/12/2026) : 5 réponses valides, 5/5 avec appel d'outil, 0 repli, 0 décision absurde, 0 écart aux règles ; trace `results/test_tache7.jsonl` (5 lignes, `ecart_regles` = 0,0).
-- [x] Commiter les tâches 1 à 7 (serveur MCP, orchestrateur, protocole H3, garde-fou assoupli, analyse, planificateur) sur la branche `membre-b-taches-1-7` (19/12/2026), tests unitaires passés avant `main` ; restent à pousser et à ouvrir en pull request.
-- [ ] Commiter les scripts, les traces et les résultats (`git add -f` pour les Parquet de décisions ignorés), ouvrir la pull request, faire relire par le membre A.
+- [x] Mettre à jour les tableaux du `README.md` (résultats, LLM/protocole H3, planificateur, commandes de reproduction) et `docs/rapport_B.md`.
+- [ ] Faire relire les sections 4.12, 4.13 et 4.14 par le membre A.
+- [x] Commiter les tâches 1 à 7 (serveur MCP, orchestrateur, protocole H3, garde-fou assoupli, analyse, planificateur) sur la branche `membre-b` (commit `2b43c2f`, 19/12/2026), tests unitaires passés avant fusion.
+- [x] Pousser les scripts, les traces et les résultats sur `origin/membre-b` (19/12/2026), branche `tache1-mcp` supprimée ; les Parquet de `data/` restent non versionnés.
+- [ ] Faire relire par le membre A et ouvrir une pull request `membre-b` → `main` si demandé.
 - [ ] Relecture croisée avec le membre A et préparation de la démonstration.
-
 
 ## 10. Reproduire les résultats
 
