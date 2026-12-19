@@ -110,7 +110,8 @@ def test_outils_sur_donnees():
             "dest_in_amount_past", "dest_in_count_24", "dest_age_steps", "dest_gap_last_in",
             "dest_out_count_past"} <= set(v), v
     assert {"transaction_id", "dest_known_fraud_count", "dest_known_fraud_share"} <= set(f), f
-    assert {"transaction_id", "risque", "zone"} <= set(r), r
+    assert {"transaction_id", "risque", "zone", "raisons"} <= set(r), r
+    assert isinstance(r["raisons"], list), r["raisons"]
     assert "isFraud" not in h and "isFraud" not in v and "isFraud" not in f and "isFraud" not in r
     assert "erreur" in inconnue, inconnue
     return True

@@ -151,19 +151,40 @@ def _fraudes_connues_destinataire(transaction_id: int) -> dict:
             **{c: _valeur(ligne[c]) for c in FRAUDES_DEST}}
 
 
+def _parse_raisons(raisons) -> list:
+    """Décompose la colonne `raisons` ('hour (+8.00), dest_in_amount_past (+0.82), ...')
+    en liste [{"variable": ..., "contribution": ...}]. Liste vide si la valeur est absente."""
+    if raisons is None or (isinstance(raisons, float) and math.isnan(raisons)):
+        return []
+    out = []
+    for morceau in str(raisons).split(","):
+        morceau = morceau.strip()
+        if not morceau:
+            continue
+        nom, sep, valeur = morceau.partition("(")
+        try:
+            contribution = float(valeur.rstrip(")").strip()) if sep else None
+        except ValueError:
+            contribution = None
+        out.append({"variable": nom.strip(), "contribution": contribution})
+    return out
+
+
 @mcp.tool()
 async def risque_calibre(transaction_id: int) -> dict:
-    """Risque calibré (entre 0 et 1) et zone de décision (autoriser / zone_grise / bloquer)
-    de la transaction. Ne renvoie jamais la fraude réelle."""
+    """Risque calibré (entre 0 et 1), zone de décision (autoriser / zone_grise / bloquer)
+    et raisons principales (3 variables qui augmentent le plus le risque, avec leur
+    contribution) de la transaction. Ne renvoie jamais la fraude réelle."""
     return _risque_calibre(transaction_id)
 
 
 def _risque_calibre(transaction_id: int) -> dict:
-    ligne = _ligne_fichier("risque_calibre.parquet", ["transaction_id", "risque"], transaction_id)
+    ligne = _ligne_fichier("risque_calibre.parquet", ["transaction_id", "risque", "raisons"], transaction_id)
     if ligne is None:
         return {"erreur": f"transaction inconnue : {transaction_id}"}
     risque = float(ligne["risque"])
-    return {"transaction_id": int(transaction_id), "risque": risque, "zone": _zone(risque, _seuils())}
+    return {"transaction_id": int(transaction_id), "risque": risque,
+            "zone": _zone(risque, _seuils()), "raisons": _parse_raisons(ligne["raisons"])}
 
 
 @mcp.resource("fraude://seuils.json", name="seuils", mime_type="application/json",
