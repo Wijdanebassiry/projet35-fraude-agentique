@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 11/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire. La boucle d'outils du LLM (mode agentique `--llm ollama_outils`) et ses essais figurent en section 4.12.
+Dernière mise à jour : 18/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire. La boucle d'outils du LLM (mode agentique `--llm ollama_outils`) et ses essais figurent en section 4.12. Le serveur MCP, le contrôle de cohérence assoupli et le protocole H3 (run sur 100 transactions, analyse par bootstrap par blocs) figurent en section 4.13.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -19,6 +19,9 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 - **Neo4j et Docker mis en pause.** Le téléchargement de l'image (~313 Mo) n'a pas pu aboutir : la connexion plafonnait à environ 17 Ko/s et coupait régulièrement. Les features sont donc calculées en pandas/numpy. Neo4j reste un objectif si l'image peut être récupérée (par exemple via une archive `docker save` du membre A).
 - **Décision finale sur Neo4j (10/12/2026) : plan B conservé.** Neo4j, GDS et les requêtes Cypher n'ont pas été utilisés ; le plan de travail prévoyait ce repli (pandas, numpy, igraph) si GDS posait problème. Conséquences : l'arbitre n'a pas de requêtes Cypher, ses outils sont des consultations de tables calculées sur le passé ; PageRank, Louvain et composantes connexes ont été mesurés avec igraph (script 50). À écrire comme limite dans le rapport.
 - **Arbitre agentique (11/12/2026).** Le LLM peut choisir d'appeler deux outils (`historique_emetteur`, `voisinage_destinataire`) via l'API `/api/chat` d'Ollama (mode `--llm ollama_outils`). Choix de conception : (1) outils sans paramètre, liés par le code à la transaction en cours (le LLM ne peut lire ni une autre transaction ni le futur) ; (2) outils consultables une seule fois, puis réponse finale imposée au format JSON par un schéma ; (3) plafond de 4 tours (`--max-turns`) ; (4) contrôle de cohérence du membre A (`verifier_coherence`) et une seule relance avec son message d'erreur, puis repli sur les règles. Aucune règle de cohérence ni validation n'est dupliquée dans mon module : elles sont injectées depuis les fichiers du membre A.
+- **Serveur MCP (18/12/2026).** Les outils de l'arbitre et les seuils sont exposés par un serveur FastMCP en stdio (`scripts/serveur_fraude.py`, paquet `mcp>=1.30,<2`) : outils `historique_emetteur`, `voisinage_destinataire`, `fraudes_connues_destinataire` et `risque_calibre` (les deux derniers ajoutés le 18/12/2026 pour le planificateur), ressources `fraude://seuils.json` et `fraude://transaction/{id}/risque`, prompt `expliquer`.  Le client (`scripts/client_mcp.py`) lit les schémas depuis `list_tools()` ; `transaction_id` est masqué au LLM et injecté par l'hôte, les arguments fournis par le LLM sont refusés et journalisés. `pyarrow` est importé en tête pour éviter un blocage sous Windows.
+- **Contrôle de cohérence assoupli (18/12/2026).** Nouvelle fonction `controler_decision` dans `scripts/llm_guardrails.py` (l'ancienne `verifier_coherence` reste stricte) : une décision du LLM est acceptée si son coût espéré dépasse `C_regles + c_rev` d'au plus 0,5 (marge d'une revue) et si elle respecte le sens des seuils ; sinon elle est « absurde » et refusée (relance, puis repli). Nouveaux champs au journal : `ecart_regles`, `llm_absurde`, `llm_tokens_json`, `llm_tokens_prompt`, `llm_tokens_sortie`.
+- **Protocole H3 (18/12/2026).** Protocole fixé avant le run (`docs/protocole_H3.md`) : 100 transactions de la zone grise du test (`default_rng(0)`), règles seules puis LLM + outils MCP (`qwen2.5:3b`, température 0, `--sans-suggestion`), un seul run ; critère : borne basse de l'IC 95 % de `coût(LLM) − coût(règles)` strictement négative ; bootstrap par blocs de 24 steps (une journée PaySim), 2 000 tirages.
 - **Calcul vectorisé** (tri par destinataire, sommes cumulées, recherche dans des tableaux triés) plutôt que des boucles : le script 10 s'exécute en quelques secondes sur 2,77 millions de lignes.
 - **Ordre de référence** (`step`, `transaction_id`) : pour une transaction t, seules les lignes strictement avant t sont utilisées, y compris à l'intérieur d'un même step.
 - **Labels avec retard de 24 steps** pour les features `dest_known_fraud_*`.
@@ -49,8 +52,19 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 90 `--llm ollama_outils --n 30 --sans-suggestion` (version 1 de la boucle) | 9 réponses valides, 21 replis ; voir section 4.12 |
 | Script 90 `--llm ollama_outils --n 5 --sans-suggestion` (après corrections) | 5 réponses valides, 5 transactions avec appel d'outil, 0 repli ; 382 s |
 | Script 90 `--llm ollama_outils --n 30 --sans-suggestion` (version 2 de la boucle) | 30 réponses valides, 0 repli, 1 relance ; voir section 4.12 |
+python scripts/90_workflow_langgraph.py --llm ollama_outils --n 5 --sans-suggestion --sortie data/test_tache7.parquet --trace-jsonl results/test_tache7.jsonl   # tâche 7, environ 7 min (Ollama doit tourner)
 | Script 100 sur l'essai de la version 2 (`--nom llm_outils_v2`) | Exécuté : accord avec les règles 100 %, coût 14,5 contre 14,5 |
 | Script 130 : gabarit de grille 0/1 des justifications (règles et LLM, mêmes 30 transactions) | Gabarit généré (60 justifications), puis noté (`results/grille_justifications_outils_v2_note.csv`) ; moyennes en section 6.6 du rapport |
+| `scripts/test_serveur_mcp.py` : serveur MCP stdio (outils, ressources, prompt) sur données synthétiques, puis sur données réelles chez l'utilisateur (4 outils ; id lu dans `risque_calibre.parquet`, corrigé le 19/12/2026) | OK (`OK : serveur MCP (tools/list, resources, prompt), outils sur données réelles`) |
+| `scripts/test_planificateur.py` : 16 tests à faux LLM (plan valide, relance après erreur de validation, plan refusé, outil inconnu, argument interdit, numérotation, exécution par l'hôte) | OK, 16 tests (poste de l'utilisateur et environnement de l'agent) |
+| Script 150 : essai réel du planificateur, 20 transactions de la zone grise (`qwen2.5:3b`, `--sans-suggestion`) | 20/20 plans valides, 0 relance, 6 séquences d'outils distinctes, 468 jetons entrée / 98 sortie, 22,7 s par transaction (471 s) ; voir section 4.14 |
+| `scripts/test_arbitre_agentique.py` : 18 tests avec faux LLM (14 anciens + écart acceptable, décision absurde, seuils, jetons par tour) | 18 tests passent (poste de l'utilisateur et environnement de l'agent) |
+| Script 90 `--llm faux --n 5` après ajout des champs | 5 réponses valides, 0 divergence, 0 absurde, coût 2,5 / 2,5 ; ligne « Écarts acceptés » affichée |
+| Script 90 `--llm ollama_outils --n 3 --sans-suggestion` (nouveaux champs) | 3 réponses valides, 3 avec outil, 2,00 tours, 0 repli, 0 absurde, 1 111 jetons entrée / 332 sortie ; 218 s |
+| Script 90 `--llm ollama_outils --n 5 --sans-suggestion` (nouveaux champs, poste de l'utilisateur, 19/12/2026) | 5 réponses valides, 5/5 avec outil, 2,00 tours, 0 relance, 0 repli, 0 divergence, 0 absurde, écart moyen 0,000 ; coût 2,5 / 2,5 ; 416 s ; trace `results/test_tache7.jsonl` (5 lignes, `ecart_regles` = 0,0 partout) |
+| Script 90 `--llm aucun --n 100` (protocole H3) | 100 transactions, décisions identiques à `decision_regles` du run LLM (100/100) |
+| Script 90 `--llm ollama_outils --n 100 --sans-suggestion` (protocole H3) | 97 réponses valides, 3 replis, 0 absurde, 2 divergences acceptées ; 6 220 s ; voir section 4.13 |
+| Script 140 : analyse H3, bootstrap par blocs de 24 steps (2 000 tirages) | Exécuté : écart +1,0, IC 95 % [+0,0 ; +2,0], H3 non soutenue ; voir section 4.13 |
 
 Fichiers de preuve : `docs/logs/sortie_10.txt`, `sortie_20.txt`, `sortie_30.txt`, `sortie_40.txt`, `sortie_50.txt`, `sortie_60.txt`, `sortie_70.txt`, `sortie_80.txt`, `sortie_90.txt`, `sortie_95.txt`, `sortie_100_llm.txt`, `sortie_100_llm_sans_sugg.txt`, `sortie_100_analyse_A.txt`, `sortie_100_analyse_B.txt`, `sortie_demo.txt`.
 
@@ -262,6 +276,47 @@ Limites de cette évaluation : un seul modèle (3 milliards de paramètres, quan
 
 **Conclusion de la section.** Le mécanisme agentique fonctionne avec un petit modèle local à condition de borner la boucle, d'imposer le format de la réponse finale et d'allonger les délais. Il n'améliore pas les décisions : H3 reste non confirmée. Échantillon de 30 transactions et 5 fraudes, un modèle, un run par essai : aucune généralisation.
 
+### 4.13 Protocole H3 : LLM + outils MCP sur 100 transactions (18/12/2026)
+
+**Protocole.** `docs/protocole_H3.md`, fixé avant tout run. Échantillon : le même tirage de 100 transactions de la zone grise du test que l'essai A (`default_rng(0)`, 21 fraudes), sans regarder les labels ; conditions appariées règles seules et LLM + outils MCP, un seul run chacune ; `qwen2.5:3b` via Ollama, température 0, `--sans-suggestion`, CPU. Le LLM est servi par le serveur MCP (`scripts/serveur_fraude.py`) via `scripts/client_mcp.py` ; le contrôle de cohérence est assoupli (section 2) : la décision du LLM est acceptée si son coût espéré dépasse celui des règles de 0,5 au plus et si elle respecte le sens des seuils, sinon elle est « absurde » (relance, puis repli).
+
+**Fichiers.** `docs/protocole_H3.md`, `scripts/serveur_fraude.py`, `scripts/client_mcp.py`, `scripts/test_serveur_mcp.py`, `scripts/140_analyse_protocole_h3.py` ; modifiés : `scripts/llm_guardrails.py`, `scripts/arbitre_agentique.py`, `scripts/90_workflow_langgraph.py`, `scripts/test_arbitre_agentique.py`, `requirements.txt`. Données : `data/decisions_protocole_H3_regles.parquet`, `data/decisions_protocole_H3_llm.parquet`, `results/traces_protocole_H3_regles.jsonl`, `results/traces_protocole_H3_llm.jsonl`, `results/protocole_H3_resume.csv`, `results/protocole_H3_resume.json`.
+
+| Sur les mêmes 100 transactions (21 fraudes) | Autorisées | Vérifiées | Bloquées | Coût (c_revue = 0,5) |
+|---|---|---|---|---|
+| Règles seules | 0 | 98 | 2 | 49,0 |
+| LLM + outils MCP (protocole H3) | 0 | 100 | 0 | 50,0 |
+| Tout vérifier | 0 | 100 | 0 | 50,0 |
+| Tout bloquer | 0 | 0 | 100 | 79,0 |
+
+- **Critère principal.** Écart `coût(LLM) − coût(règles)` = +1,0. Bootstrap par blocs de 24 steps (6 blocs présents dans l'échantillon, 2 000 tirages) : IC 95 % [+0,0 ; +2,0]. La borne basse n'est pas strictement négative : **H3 n'est pas soutenue**. Le résultat est le même que dans l'essai sans outils (section 4.10) : le LLM égale « tout vérifier » et ne bat pas les règles.
+- **Divergences.** 2 divergences acceptées, toutes deux des fraudes que les règles bloquaient et que le LLM envoie en revue : coût +1,0 (2 × 0,5). Aucune décision absurde sur 100. Accord avec les règles : 98 %.
+- **Fiabilité.** 97/100 réponses valides, 3 replis sur les règles (mode `regles(repli_invalide)`), 0 relance ; 97/100 transactions avec au moins un appel d'outil ; 1,97 tour moyen ; 0,4 % d'écart moyen au coût espéré des règles.
+- **Latence et jetons.** 61,8 s par transaction en moyenne (6 220 s pour le run, environ 1 h 44) ; 1 098 jetons en entrée et 308 en sortie par transaction en moyenne.
+- **File de revue.** 100 entrées (98 des règles, 2 ajoutées par le LLM), coût de revue 50,0 ; coût hors revue égal à 0 pour les deux politiques (aucune autorisation ni blocage).
+- **Réserve d'interprétation.** L'échantillon est le même que l'essai A ; 21 fraudes ; un seul modèle, un seul prompt, un seul run ; le choix des outils par le LLM n'est pas évalué ; 3 replis réduisent le nombre de décisions réellement prises par le LLM.
+
+### 4.14 Planificateur : un seul appel LLM produit un plan d'outils (18/12/2026)
+
+**Principe.** `scripts/planificateur.py` met en œuvre la tâche 6. Pour une transaction, un seul appel LLM (`qwen2.5:3b`, température 0, format JSON imposé `PLAN_SCHEMA`) produit un plan `{"steps": [{step, description, tool, args}]}`. Le plan est validé par Pydantic : 1 à 4 étapes numérotées 1..k, `tool` parmi les 4 outils MCP, `args` limité à `transaction_id` et égal à la transaction courante (contexte de validation). En cas d'erreur de validation, le message d'erreur est renvoyé au LLM pour une seule relance ; sinon le plan est refusé. L'hôte exécute ensuite le plan avec les outils MCP, sans aucun appel LLM par étape. Deux outils ont été ajoutés au serveur MCP : `fraudes_connues_destinataire` (labels retardés de 24 steps) et `risque_calibre` (risque calibré et zone).
+
+**Fichiers.** `scripts/planificateur.py`, `scripts/test_planificateur.py` (16 tests à faux LLM), `scripts/150_essai_planificateur.py` ; modifiés : `scripts/serveur_fraude.py`, `scripts/test_serveur_mcp.py`. Sorties : `data/essai_planificateur.parquet`, `results/traces_planificateur.jsonl`.
+
+**Essai.** `python scripts/150_essai_planificateur.py --n 20 --sans-suggestion` sur 20 transactions tirées de la zone grise du test (`default_rng(0)`, sans décision suggérée). `python scripts/test_planificateur.py` : OK, 16 tests. `python scripts/test_serveur_mcp.py` : OK, les 4 outils MCP répondent sur une transaction réelle (id lu dans `risque_calibre.parquet`, corrigé le 19/12/2026).
+
+| Mesure | Résultat |
+|---|---|
+| Plans valides | 20/20 |
+| Relances (erreur de validation) | 0 |
+| Séquences d'outils distinctes | 6 sur 20 |
+| JSON complets distincts | 20 sur 20 (le `transaction_id` diffère : mesure mécanique) |
+| Jetons moyens | 468 en entrée, 98 en sortie |
+| Latence moyenne | 22,7 s par transaction (471 s pour l'essai) |
+
+Séquences d'outils : `voisinage_destinataire` seul 8 ; `historique_emetteur` seul 4 ; `historique_emetteur` puis `voisinage_destinataire` 3 ; `historique_emetteur`, `voisinage_destinataire` puis `fraudes_connues_destinataire` 3 ; `historique_emetteur`, `voisinage_destinataire` puis `risque_calibre` 1 ; `historique_emetteur` puis `fraudes_connues_destinataire` 1.
+
+**Réserve.** L'essai mesure la validité et la diversité des plans, pas la qualité des décisions : le plan ne décide pas et le planificateur n'est pas branché dans le workflow `90_workflow_langgraph.py`. Un seul modèle, un seul run, 20 transactions.
+
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
@@ -275,7 +330,9 @@ Limites de cette évaluation : un seul modèle (3 milliards de paramètres, quan
 - [x] Un LLM de 3 milliards de paramètres (qwen2.5:3b) répond « vérifier » pour 100 % de 100 transactions de la zone grise, avec ou sans la décision suggérée : il égale « tout vérifier » et ne bat pas les règles (section 4.10).
 - [x] Avec les seuils dérivés des coûts, l'arbitre à règles n'autorise rien en zone grise et égale presque « tout vérifier » (gain de 0,7 % du coût global à c_revue = 0,5, sections 4.6 et 4.8).
 - [x] Avec la boucle d'outils, `qwen2.5:3b` appelle des outils de lui-même (30 transactions sur 30 en version 2, avec des choix différents d'une transaction à l'autre) mais reproduit les règles à 100 %, parce que le contrôle de cohérence n'accepte que cette décision ; la fiabilité dépend des garde-fous (outils consultés une fois, réponse JSON imposée, délai 900 s) : 21 replis sur 30 en version 1, 0 en version 2 (section 4.12).
-- [x] Latence avec outils : environ 53 s par transaction, soit environ 53 h pour toute la zone grise du test.
+- [x] Avec le contrôle assoupli et les outils MCP (protocole H3, 100 transactions), le LLM diverge 2 fois des règles (règles `bloquer` → LLM `verifier`), sans décision absurde ; coût 50,0 contre 49,0 pour les règles, IC 95 % [+0,0 ; +2,0] : H3 n'est toujours pas soutenue (section 4.13).
+- [x] Latence avec outils : environ 53 s par transaction en version 2, 61,8 s avec le serveur MCP ; environ 53 h pour toute la zone grise du test (extrapolation).
+- [x] Planificateur (section 4.14) : un seul appel LLM produit un plan JSON valide pour 20 transactions sur 20 (0 relance), avec 6 séquences d'outils distinctes ; les plans ne sont pas des décisions, le planificateur n'est pas branché dans le workflow (section 4.14).
 
 ## 6. Pourquoi PageRank et communautés n'ont pas été ajoutés aux features
 
@@ -311,10 +368,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - Les 289 fraudes autorisées en zone claire (coût 5 780, 76 % du coût global) dominent le coût et ne dépendent pas de l'arbitre : le seuil bas, même abaissé à 0,025, ne tient pas sous dérive (0,24 % de fraudes en zone « autoriser » en validation, 0,73 % en test).
 - Le coût d'une revue humaine (0,5) est une hypothèse du projet, confirmée par le membre A comme telle ; la revue est supposée correcte. Les conclusions sur l'arbitre dépendent de ce paramètre.
 - Évaluation du LLM exploratoire : un seul modèle de 3 milliards de paramètres sur CPU, un seul prompt, 100 transactions (21 fraudes), un seul run ; latence d'environ 21 s par transaction, qui interdit un usage sur toute la zone grise avec ce matériel.
-- Boucle d'outils (section 4.12) : échantillon de 30 transactions et 5 fraudes ; version 2 décidée après avoir vu les échecs de la version 1 ; un seul run par essai ; le contrôle de cohérence est strict, donc la décision du LLM ne peut pas différer des règles ; le choix des outils n'est pas évalué ; une seule relance observée ; 53 s par transaction.
+- Boucle d'outils (section 4.12) : échantillon de 30 transactions et 5 fraudes ; version 2 décidée après avoir vu les échecs de la version 1 ; un seul run par essai ; le contrôle de cohérence strict n'accepte que la décision des règles ; le choix des outils n'est pas évalué ; une seule relance observée ; 53 s par transaction.
+- Protocole H3 (section 4.13) : 100 transactions (21 fraudes), un seul modèle, un seul prompt, un seul run, 3 replis ; le contrôle assoupli permet de diverger des règles (2 divergences, 0 absurde), mais l'IC 95 % de l'écart de coût [+0,0 ; +2,0] ne montre pas de gain ; bootstrap par blocs de 24 steps (6 blocs, 2 000 tirages) ; le choix des outils n'est pas évalué ; latence 61,8 s par transaction.
 - Le tableau de bord (Streamlit, avec une version HTML de secours) et la démonstration affichent des résultats déjà calculés : ils ne traitent pas de nouvelles transactions en direct.
 - Neo4j, GDS et Cypher n'ont pas été utilisés (plan B prévu par le plan : pandas, numpy, igraph) : l'arbitre n'a pas de requêtes Cypher et l'apport d'une base de graphe native n'a pas été mesuré. Sur PaySim, dont le graphe est un ensemble d'étoiles, il serait probablement faible : hypothèse non testée.
 - Les fichiers `.parquet` du dépôt sont gérés par Git LFS : un clone sans `git lfs pull` ne contient que des pointeurs de quelques centaines d'octets.
+- Planificateur (section 4.14) : l'essai mesure la validité et la diversité des plans, pas la qualité des décisions ; le plan ne décide pas et le planificateur n'est pas branché dans `90_workflow_langgraph.py` ; un seul modèle, un seul run, 20 transactions.
 
 ## 8. Questions ouvertes (à trancher avec le membre A)
 
@@ -326,7 +385,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Seuil d'autorisation : seuil_bas = c_rev / c_FN = 0,025 ; seuil_haut = 1 − c_rev / c_FP = 0,5. Le membre A a recalculé ses zones et ajouté `c_rev` à `seuils.json`.
 - [x] Fichiers `data/*.parquet` : suivis par Git LFS (décision du membre A), à conserver ainsi. Les fichiers fournis ou livrés (`paysim_split`, `behavior_scores`, `risque_calibre`, `decisions_arbitre`, `decisions_llm`) sont dans le dépôt ; seuls `graph_features_base.parquet` et `graph_features.parquet` ne sont pas versionnés : ils se régénèrent avec les scripts 10 et 20 (voir `README.md`).
 - [x] Interface entre l'évaluateur (A) et l'arbitre (B) : `risque_calibre.parquet` (`transaction_id`, `split`, `isFraud`, `risque`, `raisons`) et `seuils.json`, vérifiés par le script 70.
-- [ ] Contrôle de cohérence : il n'accepte que la décision des règles. Faut-il le rendre moins strict (par exemple une marge sur le coût espéré) pour que le LLM puisse diverger, au risque de perdre la garantie d'une décision cohérente ? À trancher avec le membre A ; sans cela, H3 ne peut pas être confirmée.
+- [x] Contrôle de cohérence : rendu moins strict (18/12/2026, sans attendre la validation du membre A) : marge de 0,5 sur le coût espéré et respect du sens des seuils (`controler_decision`). Le LLM peut diverger des règles ; 2 divergences acceptées, 0 absurde sur 100 (section 4.13).
 
 ## 9. À faire
 
@@ -345,6 +404,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] Grille notée : `results/grille_justifications_outils_v2_note.csv` (60 justifications, 240 notes) ; moyennes dans la section 6.6 du rapport. Notation : notée par Wijdane Bassiry et Grandi Soukaina, chacun sur l'ensemble des 60 lignes.
 - [x] Transaction 6313126 : `voisinage_destinataire` a bien été appelé et a renvoyé `dest_gap_last_in` = NaN (destinataire jamais vu) ; la justification « non disponible » du LLM est exacte.
 - [x] `python -m pytest scripts/test_arbitre_agentique.py` : 10 tests passent sur le poste (11/12/2026).
+- [x] Planificateur (tâche 6) : `scripts/planificateur.py` (un appel LLM par transaction, plan JSON validé par Pydantic, une relance, exécution par l'hôte via MCP), 2 outils MCP ajoutés, 16 tests (`scripts/test_planificateur.py`), essai sur 20 transactions (section 4.14).
 
 ### Démonstration et mesures
 - [x] Démonstration (console et notebook) et tableau de bord HTML autonome (section 4.11).
@@ -356,8 +416,12 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 ### Rendu
 - [x] Rédiger la section du rapport (architecture, graphe, partie agentique, limites).
 - [x] Mettre à jour `docs/rapport_B.md` (sections 4.4, 4.5, 6, 7, 9, 10) et remplacer « système multi-agents » dans `app_streamlit.py`.
-- [ ] Mettre à jour les fichiers partagés avec le membre A : `docs/question_de_recherche.md` (réponse à H3) et les tableaux du `README.md`, après relecture des résultats de la section 4.12.
-- [ ] Commiter les scripts, les traces et les résultats (`git add -f` pour les Parquet de décisions ignorés), ouvrir la pull request, faire relire par le membre A.
+- [x] Mettre à jour `docs/question_de_recherche.md` (réponse à H3, 18/12/2026), `docs/rapport_B.md` et `docs/tableau_final.md` avec le protocole H3 (section 4.13).
+- [x] Mettre à jour les tableaux du `README.md` (résultats, LLM/protocole H3, planificateur, commandes de reproduction) et `docs/rapport_B.md`.
+- [ ] Faire relire les sections 4.12, 4.13 et 4.14 par le membre A.
+- [x] Commiter les tâches 1 à 7 (serveur MCP, orchestrateur, protocole H3, garde-fou assoupli, analyse, planificateur) sur la branche `membre-b` (commit `2b43c2f`, 19/12/2026), tests unitaires passés avant fusion.
+- [x] Pousser les scripts, les traces et les résultats sur `origin/membre-b` (19/12/2026), branche `tache1-mcp` supprimée ; les Parquet de `data/` restent non versionnés.
+- [ ] Faire relire par le membre A et ouvrir une pull request `membre-b` → `main` si demandé.
 - [ ] Relecture croisée avec le membre A et préparation de la démonstration.
 
 ## 10. Reproduire les résultats
@@ -376,12 +440,16 @@ python scripts/90_workflow_langgraph.py
 python scripts/95_cout_global.py
 python scripts/100_analyse_llm.py data/decisions_llm.parquet --nom llm_avec_suggestion   # après un run du script 90 avec --llm ollama
 python test_outils.py                        # le modèle sait-il appeler un outil ? (Ollama doit tourner)
-python -m pytest scripts/test_arbitre_agentique.py   # 10 tests de la boucle d'outils, sans Ollama
+python -m pytest scripts/test_arbitre_agentique.py   # 18 tests de la boucle d'outils, sans Ollama
+python scripts/test_serveur_mcp.py           # serveur MCP : outils, ressources, prompt
 python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion --trace-jsonl results/traces_outils_v2.jsonl --sortie data/decisions_outils_v2.parquet   # environ 30 min
 python scripts/100_analyse_llm.py data/decisions_outils_v2.parquet --nom llm_outils_v2   # écrit results/llm_analyse.csv : le copier avant de le restaurer
 python scripts/130_eval_justifications.py data/decisions_arbitre.parquet data/decisions_outils_v2.parquet --sortie results/grille_justifications_outils_v2.csv
+python scripts/test_planificateur.py            # 16 tests du planificateur, sans Ollama
+python scripts/150_essai_planificateur.py --n 20 --sans-suggestion   # planificateur, environ 8 min (Ollama doit tourner)
+python scripts/90_workflow_langgraph.py --llm aucun --n 100 --sortie data/decisions_protocole_H3_regles.parquet --trace-jsonl results/traces_protocole_H3_regles.jsonl
+python scripts/90_workflow_langgraph.py --llm ollama_outils --n 100 --sans-suggestion --sortie data/decisions_protocole_H3_llm.parquet --trace-jsonl results/traces_protocole_H3_llm.jsonl   # protocole H3, environ 1 h 45 (Ollama doit tourner)
+python scripts/140_analyse_protocole_h3.py   # bootstrap par blocs de 24 steps, 2 000 tirages
 python -m streamlit run app_streamlit.py     # tableau de bord Streamlit
 python scripts/110_dashboard_html.py        # version HTML de secours : ouvrir results/dashboard_fraude.html
 python demo_membre_B.py                      # démonstration en console
-```
-(le script 50 demande `igraph` : `pip install igraph`)

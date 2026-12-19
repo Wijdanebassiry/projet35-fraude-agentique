@@ -1,0 +1,34 @@
+{
+  "n": 100,
+  "n_blocs": 6,
+  "bloc_steps": 24,
+  "tirages": 2000,
+  "cout_llm": 50.0,
+  "cout_regles": 49.0,
+  "ecart_cout": 1.0,
+  "ic95_ecart_cout": [
+    0.0,
+    2.0
+  ],
+  "h3_soutenue": false,
+  "absurdes": 0,
+  "taux_absurde": 0.0,
+  "ic95_taux_absurde": [
+    0.0,
+    0.0
+  ],
+  "divergences_acceptees": 2,
+  "accord_regles": 0.98,
+  "reponses_valides": 97,
+  "replis": 3,
+  "tours_moyens": 1.97,
+  "latence_moyenne_s": 61.817119999999996,
+  "jetons_entree_moyens": 1098.43,
+  "jetons_sortie_moyens": 308.42,
+  "file_revue": 100,
+  "file_revue_regles": 98,
+  "file_revue_ajoutees_llm": 2,
+  "cout_revue": 50.0,
+  "cout_llm_hors_revue": 0.0,
+  "cout_regles_hors_revue": 0.0
+}

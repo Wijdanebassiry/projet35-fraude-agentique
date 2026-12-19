@@ -29,7 +29,8 @@ from langgraph.graph import END, START, StateGraph
 
 import arbitre_agentique as agent
 import arbitre_lib as lib
-from llm_guardrails import verifier_coherence
+from client_mcp import OutilsMCP
+from llm_guardrails import controler_decision, verifier_coherence
 from trace_jsonl import ecrire_trace
 
 ap = argparse.ArgumentParser()
@@ -49,19 +50,17 @@ args = ap.parse_args()
 d, LABELS, S = lib.charger()
 ARBRE = lib.apprendre_arbre(d, LABELS)
 IDX = d.set_index("transaction_id")
-DEST = ["dest_in_count_past", "dest_in_distinct_senders_past", "dest_in_amount_past",
-        "dest_in_count_24", "dest_age_steps", "dest_gap_last_in", "dest_out_count_past"]
+OUTILS_MCP = None       # session MCP du serveur de fraude (démarrée avant la boucle d'exécution)
+SCHEMAS_OUTILS = []     # schémas MCP des outils, paramètres masqués pour le LLM
 
 
-def outil_historique_emetteur(tid):
-    r = IDX.loc[tid]
-    return {"is_transfer": int(r["is_transfer"]), "log_amount": float(r["log_amount"]), "hour": int(r["hour"]),
-            "orig_prev_tx": int(r["orig_prev_tx"]), "orig_hours_since_last": float(r["orig_hours_since_last"])}
-
-
-def outil_voisinage_destinataire(tid):
-    r = IDX.loc[tid]
-    return {c: float(r[c]) for c in DEST}
+def _appel_mcp(nom, tid):
+    """Appelle un outil du serveur MCP pour la transaction `tid` (identifiant imposé par l'hôte)."""
+    r = dict(OUTILS_MCP.appeler(nom, tid))
+    if "erreur" in r:
+        raise RuntimeError(f"MCP {nom} : {r['erreur']}")
+    r.pop("transaction_id", None)
+    return r
 
 
 # ------------------------------------------------------------------ clients LLM (interchangeables)
@@ -180,17 +179,23 @@ class FraudState(TypedDict, total=False):
     outils_appeles: str
     llm_relance: bool
     llm_outils_json: str
+    outils_refuses: int
+    ecart_regles: float
+    llm_absurde: bool
+    llm_tokens_json: str
+    llm_tokens_prompt: int
+    llm_tokens_sortie: int
 
 
 JOURNAL = []
 
 
 def analyste_comportemental(st):
-    return {"comportement": outil_historique_emetteur(st["transaction_id"])}
+    return {"comportement": _appel_mcp("historique_emetteur", st["transaction_id"])}
 
 
 def detecteur_graphe(st):
-    return {"graphe": outil_voisinage_destinataire(st["transaction_id"])}
+    return {"graphe": _appel_mcp("voisinage_destinataire", st["transaction_id"])}
 
 
 def evaluateur_risque(st):
@@ -219,16 +224,18 @@ def arbitre(st):
               "outil_utilise": "historique_emetteur+voisinage_destinataire",
               "llm_appele": False, "llm_valide": None, "llm_coherent": None,
               "llm_erreur": "", "llm_tours": 0, "llm_latence_s": 0.0, "mode": "regles",
-              "outils_appeles": "", "llm_relance": False, "llm_outils_json": "[]"}
+              "outils_appeles": "", "outils_refuses": 0, "llm_relance": False, "llm_outils_json": "[]",
+              "ecart_regles": 0.0, "llm_absurde": False, "llm_tokens_json": "[]",
+              "llm_tokens_prompt": 0, "llm_tokens_sortie": 0}
     if args.llm == "ollama_outils":                          # mode agentique : le LLM choisit ses outils
         tid = st["transaction_id"]
-        outils = {"historique_emetteur": lambda: outil_historique_emetteur(tid),      # liés à CETTE transaction
-                  "voisinage_destinataire": lambda: outil_voisinage_destinataire(tid)}
+        # outils et schémas viennent de `list_tools()` du serveur MCP ; chaque outil est lié à CETTE transaction
+        outils = {o["name"]: (lambda n=o["name"]: _appel_mcp(n, tid)) for o in OUTILS_MCP.outils}
         prompt = agent.prompt_utilisateur(st["risque"], st["raisons"], p, dec_r, S, lib.C_REVUE, args.sans_suggestion)
         sortie.update(llm_appele=True,
                       **agent.arbitrer(CLIENT, tid, prompt, outils, p, dec_r, sortie["justification"],
-                                       lire_reponse_llm, lambda dec, proba: verifier_coherence(dec, proba, S),
-                                       max_turns=args.max_turns))
+                                       lire_reponse_llm, lambda dec, proba: controler_decision(dec, proba, S),
+                                       SCHEMAS_OUTILS, max_turns=args.max_turns))
         return sortie
     if CLIENT is not None:                                   # le LLM n'intervient qu'ici, en zone grise
         sortie["llm_appele"] = True
@@ -240,10 +247,12 @@ def arbitre(st):
         sortie["llm_tours"] = 1
         sortie["llm_latence_s"] = round(time.time() - debut_llm, 3)
         if lu:
-            erreur = verifier_coherence(lu[0], p, S)
+            erreur, ecart, absurde = controler_decision(lu[0], p, S)
             sortie["llm_valide"] = True
+            sortie["llm_absurde"] = absurde
             if erreur is None:
-                sortie.update(decision=lu[0], justification=lu[1], llm_coherent=True, mode=f"llm:{CLIENT.nom}")
+                sortie.update(decision=lu[0], justification=lu[1], llm_coherent=True,
+                              ecart_regles=round(ecart, 6), mode=f"llm:{CLIENT.nom}")
             else:
                 sortie.update(llm_coherent=False, llm_erreur=erreur, mode="regles(repli_incoherent)")
         else:
@@ -259,8 +268,13 @@ def journal(st):
                     "llm_appele": st["llm_appele"], "llm_valide": st["llm_valide"],
                     "llm_coherent": st.get("llm_coherent"), "llm_erreur": st.get("llm_erreur", ""),
                     "llm_tours": st.get("llm_tours", 0), "llm_latence_s": st.get("llm_latence_s", 0.0),
-                    "outils_appeles": st.get("outils_appeles", ""), "llm_relance": st.get("llm_relance", False),
+                    "outils_appeles": st.get("outils_appeles", ""), "outils_refuses": st.get("outils_refuses", 0),
+                    "llm_relance": st.get("llm_relance", False),
                     "llm_outils_json": st.get("llm_outils_json", "[]"),
+                    "ecart_regles": st.get("ecart_regles", 0.0), "llm_absurde": st.get("llm_absurde", False),
+                    "llm_tokens_json": st.get("llm_tokens_json", "[]"),
+                    "llm_tokens_prompt": st.get("llm_tokens_prompt", 0),
+                    "llm_tokens_sortie": st.get("llm_tokens_sortie", 0),
                     "p_arbitre": st["p_arbitre"], "decision_regles": st["decision_regles"], "mode": st["mode"]}
     JOURNAL.append(evenement)
     if args.trace_jsonl:
@@ -292,11 +306,17 @@ ids = base["transaction_id"].to_numpy()
 if args.n > 0:                                                # tirage au hasard, sans regarder les labels
     ids = np.random.default_rng(0).choice(ids, size=min(args.n, len(ids)), replace=False)
 print(f"{len(ids)} transactions ; LLM : {args.llm}" + (" (sans décision suggérée)" if args.sans_suggestion else ""))
+OUTILS_MCP = OutilsMCP().__enter__()                     # lance le serveur MCP (stdio)
+SCHEMAS_OUTILS = agent.schemas_outils_llm(OUTILS_MCP.outils)
+print("outils MCP :", ", ".join(o["name"] for o in OUTILS_MCP.outils))
 debut = time.time()
-for k, tid in enumerate(ids, 1):
-    APP.invoke({"transaction_id": int(tid)})
-    if k % 500 == 0:
-        print(f"  {k}/{len(ids)} traitées ({time.time() - debut:.0f} s)")
+try:
+    for k, tid in enumerate(ids, 1):
+        APP.invoke({"transaction_id": int(tid)})
+        if k % 500 == 0:
+            print(f"  {k}/{len(ids)} traitées ({time.time() - debut:.0f} s)")
+finally:
+    OUTILS_MCP.fermer()
 res = pd.DataFrame(JOURNAL)
 assert "isFraud" not in res.columns and res["transaction_id"].is_unique and len(res) == len(ids)
 Path(args.sortie).parent.mkdir(parents=True, exist_ok=True)
@@ -326,6 +346,11 @@ if CLIENT is not None:
     incoherentes = int(((res["llm_valide"] == True) & (res["llm_coherent"] == False)).sum())
     print(f"LLM : {int(res['llm_appele'].sum())} appels, {valides} réponses valides dont {incoherentes} incohérentes, "
           f"{replis} replis sur les règles")
+    if "ecart_regles" in res.columns:
+        divergentes = int(((res["decision"] != res["decision_regles"]) & res["llm_coherent"].eq(True)).sum())
+        print(f"Écarts acceptés : {divergentes} décisions divergentes | absurdes : "
+              f"{int(res['llm_absurde'].astype(bool).sum())} | écart moyen : {res['ecart_regles'].mean():.3f} | "
+              f"jetons moyens : {res['llm_tokens_prompt'].mean():.0f} entrée / {res['llm_tokens_sortie'].mean():.0f} sortie")
 if args.llm == "ollama_outils":
     appelant = int((res["outils_appeles"] != "").sum())
     print(f"Outils : {appelant}/{len(res)} transactions avec au moins un appel d'outil | relances : "

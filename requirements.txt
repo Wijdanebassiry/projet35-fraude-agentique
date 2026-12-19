@@ -10,4 +10,5 @@ langgraph       # script 90 (workflow)
 streamlit    
 matplotlib
 pydantic>=2
+mcp>=1.30,<2
 # neo4j         # si l'image Docker est récupérée

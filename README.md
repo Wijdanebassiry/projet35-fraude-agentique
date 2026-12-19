@@ -15,13 +15,18 @@ Détail des hypothèses et réponses : [`docs/question_de_recherche.md`](docs/qu
 |---|---:|---:|---:|
 | Comportement seul (ablation à protocole identique) | 0,469 | 0,374 | n.a. |
 | Graphe seul | 0,090 | 0,007 | n.a. |
-| Fusion comportement + graphe | 0,610 | 0,482 | n.a. |
-| Arbitre à règles (c_revue = 0,5) | | | **7 535** |
+| Fusion comportement + graphe (ablation) | 0,610 | 0,482 | n.a. |
+| Fusion finale A + arbitre à règles (c_revue = 0,5) | 0,626* | 0,501* | **7 535** |
+| Fusion A + LLM (100 transactions, sans outils) | 0,626* | 0,501* | n.a. (50 sur l'échantillon) |
+| Fusion A + LLM avec outils MCP — protocole H3 (100 transactions) | 0,626* | 0,501* | n.a. (50,0 contre 49,0 pour les règles ; écart +1,0, IC 95 % [0,0 ; 2,0]) |
 | « Tout vérifier » / « tout bloquer » | | | 7 585 / 8 563 |
+
+*Métriques du score de fusion, qui ne change pas avec la décision de l'arbitre.
 
 - La fusion améliore nettement la détection ; le graphe seul est faible (PaySim a un graphe en étoiles, sans réseau de collecteurs).
 - Le gain de l'arbitre est faible face à « tout vérifier » (−0,7 %, de 0,1 % à 1,5 % selon le coût de revue) et d'environ 12 % face à « tout bloquer ». L'essentiel du coût (289 fraudes autorisées en zone claire, 5 780) échappe à l'arbitre.
-- Le LLM (un modèle de 3 milliards de paramètres, un prompt, 100 transactions) répond « vérifier » dans 100 % des cas : résultat exploratoire, pas meilleur que les règles. Avec une boucle d'outils (30 transactions), il reproduit les règles à 100 % : le contrôle de cohérence n'accepte que leur décision.
+- Le LLM (un modèle de 3 milliards de paramètres, 100 transactions) répond « vérifier » dans 100 % des cas : résultat exploratoire, pas meilleur que les règles. Avec une boucle d'outils MCP et le contrôle assoupli (protocole H3, 100 transactions), il diverge 2 fois (bloquer → vérifier) et coûte +1,0 : H3 n'est pas soutenue.
+- Le planificateur (un appel LLM par transaction, plan JSON validé par Pydantic, exécution par l'hôte via MCP) produit 20/20 plans valides sur 20 transactions ; il planifie des outils, pas des décisions.
 - Le seuil bas 0,025 (c_revue / c_FN) a été adopté après observation de la fragilité de l'ancien seuil sous dérive ; voir le rapport.
 
 Tableau complet : [`docs/tableau_final.md`](docs/tableau_final.md) · sensibilité à c_FN : [`docs/sensibilite_c_FN.md`](docs/sensibilite_c_FN.md).
@@ -82,6 +87,18 @@ python scripts/100_analyse_llm.py data/decisions_llm.parquet --nom llm_avec_sugg
 python scripts/110_dashboard_html.py          # tableau de bord HTML autonome
 ```
 
+Contrôles et essais agentiques (sans Ollama pour les tests) :
+
+```powershell
+python scripts/test_serveur_mcp.py           # serveur MCP : outils, ressources, prompt
+python scripts/test_planificateur.py         # 16 tests du planificateur
+python -m pytest scripts/test_arbitre_agentique.py   # 18 tests de la boucle d'outils
+python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion --trace-jsonl results/traces_outils_v2.jsonl --sortie data/decisions_outils_v2.parquet
+python scripts/150_essai_planificateur.py --n 20 --sans-suggestion   # environ 8 min (Ollama doit tourner)
+python scripts/90_workflow_langgraph.py --llm ollama_outils --n 100 --sans-suggestion --sortie data/decisions_protocole_H3_llm.parquet --trace-jsonl results/traces_protocole_H3_llm.jsonl   # protocole H3, environ 1 h 45
+python scripts/140_analyse_protocole_h3.py   # comparaison LLM / règles, bootstrap par blocs
+```
+
 Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal), `50_structure_graphe.py` (structure du graphe, demande `pip install igraph`).
 
 **LLM (facultatif).** Pour relancer l'essai avec un vrai LLM : installer [Ollama](https://ollama.com), puis `ollama pull qwen2.5:3b` et `python scripts/90_workflow_langgraph.py --llm ollama` (environ 21 s par transaction sur CPU). Le client LLM est interchangeable (`--llm aucun | faux | faux_invalide | ollama | ollama_outils`). Mode agentique (le LLM choisit d'appeler deux outils, boucle bornée, une relance, repli sur les règles) : `python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion` (environ 53 s par transaction sur CPU).
@@ -97,9 +114,9 @@ Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal
 ├── demo_membre_B.py / .ipynb        démonstration (console / notebook)
 ├── exploration.ipynb                notebook du membre A (EDA, modèles, calibration, SHAP, dérive)
 ├── data/                            parquet (Git LFS), seuils.json
-├── docs/                            rapports, journaux, contrat, question de recherche, logs/
-├── results/                         tableaux CSV, graphiques, dashboard_fraude.html
-└── scripts/                         scripts 10 à 120 du membre B
+├── docs/                            rapports, journaux, contrat, question de recherche, protocole_H3.md, logs/
+├── results/                         tableaux CSV, traces JSONL, graphiques, dashboard_fraude.html
+└── scripts/                         scripts 10 à 150 du membre B (dont serveur MCP, planificateur, tests)
 ```
 
 ## Limites principales
@@ -108,7 +125,7 @@ Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal
 - Le graphe de PaySim est un ensemble d'étoiles indépendantes : PageRank et Louvain n'apportent rien par rapport au degré entrant.
 - Neo4j / GDS n'ont pas été utilisés (plan B prévu : pandas, numpy, igraph) ; l'arbitre n'a donc pas de requêtes Cypher.
 - Le taux de fraude évolue fortement entre train, validation et test (dérive) ; la calibration en zone « autoriser » n'y résiste pas complètement.
-- L'évaluation du LLM est exploratoire (un modèle, 100 transactions sans outils puis 30 avec outils, un run par essai).
+- L'évaluation du LLM est exploratoire (un modèle, un run par essai : 100 transactions sans outils, 30 avec outils, puis protocole H3 sur 100 transactions avec outils MCP et contrôle assoupli ; le planificateur sur 20 transactions).
 - Le tableau de bord et la démonstration affichent des résultats déjà calculés ; ils ne traitent pas de transactions en direct.
 
 Détail complet dans `docs/rapport_B.md`, section 9.
@@ -124,8 +141,10 @@ python scripts/90_workflow_langgraph.py --llm faux --n 10 --sortie results/plomb
 
 En mode `ollama_outils`, la trace contient aussi les outils appelés par le LLM (`outils_appeles`, `llm_outils_json`), le nombre de tours et la relance.
 
-Le contrôle de cohérence rejette une décision LLM incompatible avec `p_arbitre`
-et les seuils de l'arbitre à règles ; le comportement de repli reste déterministe.
+Le contrôle de cohérence (`controler_decision`) rejette une décision LLM absurde :
+il accepte une décision dont l'écart de coût espéré avec les règles ne dépasse pas 0,5
+et qui respecte le sens des seuils ; le comportement de repli reste déterministe.
+Le champ `ecart_regles` est ajouté au journal et à la trace JSONL.
 La grille humaine des justifications et son mode d'emploi se trouvent dans
 `docs/grille_justifications.md`. Pour préparer le CSV à noter, fournir deux
 journaux sans labels contenant les mêmes transactions :
