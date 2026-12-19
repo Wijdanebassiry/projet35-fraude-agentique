@@ -14,7 +14,7 @@ Cette partie complète le travail du membre A, qui est responsable du modèle co
 
 - **H1.** À protocole identique, l'ajout du signal de graphe au signal comportemental améliore la PR-AUC et le rappel à FPR 1 %.
 - **H2.** À coûts de référence fixés, l'arbitre en zone grise réduit le coût global par rapport à « tout vérifier » et « tout bloquer », mais le gain dépend de la dérive et du coût de revue.
-- **H3.** Sur des échantillons exploratoires de la zone grise (100 transactions sans outils, puis 30 transactions avec une boucle d'outils), le LLM améliore les décisions des règles.
+- **H3.** Sur des échantillons de la zone grise (essais exploratoires, puis protocole H3 : 100 transactions avec outils MCP et contrôle de cohérence assoupli), le LLM améliore les décisions des règles.
 
 **Protocole.** PaySim, découpage temporel train / validation / test, caractéristiques calculées sans fuite temporelle. Coût = c_FN × fraudes autorisées à tort + c_FP × légitimes bloquées + c_revue × revues, avec c_FN = 20, c_FP = 1 et c_revue = 0,5 (hypothèse du projet). Les réponses aux trois hypothèses sont données dans la conclusion et dans `docs/question_de_recherche.md`.
 
@@ -176,15 +176,20 @@ Cette organisation évite de solliciter systématiquement le mécanisme d'arbitr
 
 ### 4.4. Outils et circulation des informations
 
-Deux fonctions donnent accès au passé de la transaction en cours :
+Quatre outils donnent accès aux données de la transaction en cours. Deux existent depuis la boucle d'outils :
 
 - `outil_historique_emetteur` : type de la transaction (TRANSFER ou CASH_OUT), logarithme du montant, heure, nombre de transactions passées de l'émetteur et heures écoulées depuis sa dernière transaction ;
 - `outil_voisinage_destinataire` : nombre de réceptions passées, émetteurs distincts, montant déjà reçu, réceptions sur 24 pas de temps, ancienneté du compte, délai depuis la dernière réception et envois passés.
 
-Elles lisent des tables calculées uniquement à partir des transactions antérieures (section 3.3), sans interroger Neo4j (section 3.6). Elles sont utilisées de deux façons selon le mode d'exécution :
+Deux autres ont été ajoutés pour le planificateur (section 5.5) :
 
-- **Mode par défaut (règles seules, ou LLM sans outils).** Le code appelle systématiquement les deux fonctions et injecte leurs résultats dans le contexte. L'arbitre ne choisit pas l'outil. C'est le mode de l'essai de la section 6.3.
-- **Mode agentique (`--llm ollama_outils`).** Les deux fonctions sont déclarées au LLM comme outils (nom, description, schéma de paramètres), et c'est lui qui décide de les appeler ou non (section 4.5).
+- `fraudes_connues_destinataire` : nombre et part de fraudes déjà connues du destinataire, avec le retard de 24 pas de temps ;
+- `risque_calibre` : risque calibré et zone de décision.
+
+Ces outils lisent des tables calculées uniquement à partir des transactions antérieures (section 3.3), sans interroger Neo4j (section 3.6). Ils sont utilisés de deux façons selon le mode d'exécution :
+
+- **Mode par défaut (règles seules, ou LLM sans outils).** Le code appelle systématiquement les deux premières fonctions et injecte leurs résultats dans le contexte. L'arbitre ne choisit pas l'outil. C'est le mode de l'essai de la section 6.3.
+- **Mode agentique (`--llm ollama_outils`).** Les outils et les seuils sont servis par un serveur MCP en stdio (`scripts/serveur_fraude.py`, FastMCP) : outils `historique_emetteur`, `voisinage_destinataire`, `fraudes_connues_destinataire` et `risque_calibre`, ressource `fraude://seuils.json`, ressource `fraude://transaction/{id}/risque`, prompt `expliquer`. Le client (`scripts/client_mcp.py`) lit les schémas depuis `list_tools()` ; le LLM décide d'appeler les outils ou non (section 4.5). Le `transaction_id` est masqué au LLM et injecté par l'hôte ; les arguments fournis par le LLM sont refusés et journalisés. Dans le mode boucle d'outils, seuls les deux premiers outils sont proposés au LLM ; le planificateur (section 5.5) utilise les quatre.
 
 La cohérence du workflow a été vérifiée : sur toute la zone grise du test, ses décisions, justifications et probabilités sont identiques à celles du script d'arbitrage autonome (mode par défaut).
 
@@ -195,13 +200,13 @@ Ce mode met en œuvre les motifs Tool Use (chapitre 3 du cours) et Réflexion av
 1. **Déclaration des outils.** Le LLM reçoit, par l'API `/api/chat` d'Ollama, la définition des deux outils. Le code Python des fonctions ne lui est jamais envoyé : la description joue le rôle de prompt technique. Les outils n'ont aucun paramètre : l'hôte les lie à la transaction en cours, de sorte que le LLM ne peut lire ni une autre transaction ni des données futures (principe du moindre privilège).
 2. **Consultation des outils.** Au premier tour, le LLM décide s'il appelle des outils. L'hôte exécute les appels demandés et réinjecte les résultats dans l'historique de la conversation. Les outils ne sont proposés qu'une seule fois (`max_tool_rounds = 1`) ; si le modèle en redemande ensuite, il est invité à répondre.
 3. **Réponse finale contrainte.** Au tour suivant, sans outils, le format de la réponse est imposé à Ollama par un schéma JSON (une décision parmi `autoriser`, `verifier`, `bloquer` et une justification), puis validé par `lire_reponse_llm`. Si la version d'Ollama n'accepte pas de schéma, le code retombe sur un JSON simple.
-4. **Contrôle de cohérence.** La fonction `verifier_coherence` (`scripts/llm_guardrails.py`, membre A) compare la décision à la probabilité `p_arbitre` et aux seuils : en dessous du seuil bas, la décision attendue est `autoriser` ; à partir du seuil haut, `bloquer` ; entre les deux, `verifier`.
-5. **Une seule relance.** Si la décision est incohérente, le message d'erreur de `verifier_coherence` est renvoyé au LLM, qui dispose d'un seul nouvel essai.
+4. **Contrôle de cohérence.** La fonction `controler_decision` (`scripts/llm_guardrails.py`, membre A) compare la décision à la probabilité `p_arbitre` et aux seuils : en dessous du seuil bas, la décision attendue est `autoriser` ; à partir du seuil haut, `bloquer` ; entre les deux, `verifier`. Depuis le 18/12/2026, le contrôle est assoupli : une décision dont le coût espéré dépasse celui des règles de plus de 0,5 (marge d'une revue) ou qui contredit le sens des seuils est jugée absurde et refusée ; sinon elle est acceptée, avec l'écart `ecart_regles` enregistré. L'ancienne fonction stricte `verifier_coherence` est conservée. Les essais A, B et C ci-dessous ont utilisé le contrôle strict ; le protocole H3 (section 6.8) utilise le contrôle assoupli.
+5. **Une seule relance.** Si la décision est refusée, le message d'erreur est renvoyé au LLM, qui dispose d'un seul nouvel essai.
 6. **Repli sur les règles.** Si la réponse reste incohérente, est invalide, si le plafond de `max_turns = 4` tours est atteint ou si l'appel échoue (délai dépassé, Ollama arrêté), la décision des règles est appliquée. Le mode est alors noté `regles(repli_incoherent)`, `regles(repli_invalide)`, `regles(repli_max_turns)` ou `regles(repli_erreur_llm)`. Aucune de ces situations ne provoque d'exception.
 
-Dix tests unitaires (`scripts/test_arbitre_agentique.py`), qui utilisent un faux LLM et ne nécessitent pas Ollama, vérifient notamment l'appel d'outil, la relance puis la correction, le repli après deux incohérences, le plafond de tours, la réponse invalide, l'outil inconnu, l'erreur réseau, la fermeture des outils après la consultation et l'application du schéma de réponse.
+Dix-huit tests unitaires (`scripts/test_arbitre_agentique.py`), qui utilisent un faux LLM et ne nécessitent pas Ollama, vérifient notamment l'appel d'outil, la relance puis la correction, le repli après deux incohérences, le plafond de tours, la réponse invalide, l'outil inconnu, l'erreur réseau, la fermeture des outils après la consultation, l'application du schéma de réponse, l'écart de coût acceptable, la décision absurde, les seuils et les jetons par tour. Le serveur MCP est testé séparément (`scripts/test_serveur_mcp.py`).
 
-**Positionnement.** Le système reste un workflow à faible autonomie : l'enchaînement des nœuds, le seuil de la zone grise, le nombre de tours et la règle de repli sont fixés par le code. Le LLM décide uniquement s'il consulte les outils et rédige la justification. Le chapitre 1 du cours recommande ce niveau pour un usage de production, où la prévisibilité et le coût bornés priment. Comme le contrôle de cohérence est strict, une décision acceptée est toujours celle des règles : le LLM ne peut pas s'écarter de la politique de coût. Il apporte donc un mécanisme d'outils et une explication, pas une décision différente.
+**Positionnement.** Le système reste un workflow à faible autonomie : l'enchaînement des nœuds, le seuil de la zone grise, le nombre de tours et la règle de repli sont fixés par le code. Le LLM décide uniquement s'il consulte les outils et rédige la justification. Le chapitre 1 du cours recommande ce niveau pour un usage de production, où la prévisibilité et le coût bornés priment. Avec le contrôle strict des essais A à C, une décision acceptée était toujours celle des règles. Avec le contrôle assoupli, le LLM peut s'écarter de la politique de coût dans la limite de 0,5 ; le protocole H3 (section 6.8) mesure cet écart.
 
 ## 5. Arbitre et mécanisme de prise de décision
 
@@ -268,6 +273,27 @@ Le résultat de l'arbitre a changé avec chaque version de ses entrées :
 
 Un arbitre qui autorise des transactions en zone grise est donc fragile sous dérive. Appris sur la validation, où la zone grise compte 12,9 % de fraudes, il est appliqué à un test où elle en compte 22,7 %. La dérive touche aussi les zones claires : la fraude en zone « autoriser » passe de 0,24 % en validation à 0,73 % en test, et le taux de fraude global de 0,21 % (entraînement) à 3,67 % (test). Les seuils, calés sur la validation, tiennent donc mal sur le test, ce qui explique les 289 fraudes autorisées.
 
+### 5.5. Planificateur : un plan d'outils produit par un seul appel LLM
+
+Le planificateur est une variante de l'orchestration agentique : au lieu de laisser le LLM appeler les outils un par un dans une boucle, un seul appel LLM produit un plan JSON de la forme `{"steps": [{step, description, tool, args}]}` pour la transaction courante. Le plan est validé par Pydantic : 1 à 4 étapes numérotées 1..k, outil choisi parmi les 4 outils MCP, seul argument autorisé `transaction_id`, qui doit être égal à la transaction courante. En cas d'erreur de validation, le message d'erreur est renvoyé au LLM pour une seule relance ; sinon le plan est refusé. L'hôte exécute ensuite le plan avec les outils MCP, sans aucun appel LLM par étape : le choix des outils est délégué au LLM, mais l'exécution reste sous le contrôle du code.
+
+Deux outils ont été ajoutés au serveur MCP pour ce planificateur : `fraudes_connues_destinataire` (nombre et part de fraudes déjà connues du destinataire, labels retardés de 24 pas de temps) et `risque_calibre` (risque calibré et zone de décision). Le module `scripts/planificateur.py` est couvert par 16 tests à faux LLM (`scripts/test_planificateur.py`). Le test du serveur (`scripts/test_serveur_mcp.py`), corrigé pour prendre l'identifiant d'une transaction présente dans `risque_calibre.parquet`, passe sur les 4 outils.
+
+L'essai (`scripts/150_essai_planificateur.py --n 20 --sans-suggestion`) porte sur 20 transactions tirées de la zone grise du test, avec `qwen2.5:3b` à température 0 et sans décision suggérée.
+
+| Mesure | Résultat |
+|---|---|
+| Plans valides | 20/20 |
+| Relances après erreur de validation | 0 |
+| Séquences d'outils distinctes | 6 sur 20 |
+| JSON complets distincts | 20 sur 20 (le `transaction_id` diffère : mesure mécanique) |
+| Jetons moyens | 468 en entrée, 98 en sortie |
+| Latence moyenne | 22,7 s par transaction |
+
+Les 6 séquences sont : `voisinage_destinataire` seul (8 transactions), `historique_emetteur` seul (4), `historique_emetteur` puis `voisinage_destinataire` (3), `historique_emetteur`, `voisinage_destinataire` puis `fraudes_connues_destinataire` (3), `historique_emetteur`, `voisinage_destinataire` puis `risque_calibre` (1), `historique_emetteur` puis `fraudes_connues_destinataire` (1). Le LLM adapte donc le plan à la transaction.
+
+**Limites.** L'essai mesure la validité et la diversité des plans, pas la qualité des décisions : le plan ne décide pas, et le planificateur n'est pas branché dans le workflow `90_workflow_langgraph.py`. Un seul modèle, un seul prompt, un seul run, 20 transactions : résultat non généralisable.
+
 ## 6. Expérimentation avec un modèle de langage
 
 ### 6.1. Objectif de l'expérimentation
@@ -278,19 +304,20 @@ L'objectif est double : déterminer si un LLM peut exploiter le contexte fourni 
 
 ### 6.2. Configuration
 
-Les trois essais utilisent Ollama avec le modèle `qwen2.5:3b`, sur un ordinateur portable sans carte graphique (CPU, 7,4 Go de RAM). Le LLM n'est appelé que pour les transactions de la zone grise du test, à température 0.
+Les quatre essais utilisent Ollama avec le modèle `qwen2.5:3b`, sur un ordinateur portable sans carte graphique (CPU, 7,4 Go de RAM). Le LLM n'est appelé que pour les transactions de la zone grise du test, à température 0.
 
 | Essai | Mode | Échantillon | Prompt |
 |---|---|---|---|
 | A | LLM sans outils (contexte injecté par le code) | 100 transactions, 21 fraudes | avec, puis sans la décision suggérée par les règles |
 | B | Boucle d'outils, version 1 | 30 transactions, 5 fraudes | sans décision suggérée |
 | C | Boucle d'outils, version 2 | mêmes 30 transactions | sans décision suggérée |
+| D (protocole H3) | Outils MCP, contrôle de cohérence assoupli | 100 transactions, 21 fraudes (même tirage que A) | sans décision suggérée |
 
 Les échantillons sont tirés au hasard dans la zone grise avec une graine fixe, sans regarder les labels. Les essais B et C portent sur les mêmes 30 transactions, ce qui permet de les comparer directement ; l'essai A porte sur un autre échantillon, et ses coûts ne sont pas comparables à ceux de B et C.
 
-**Statut des essais.** Le protocole de l'essai A a été fixé avant les essais : un seul run par condition, sans modification du modèle ni du prompt après lecture des résultats. En revanche, les changements de la version 2 de la boucle d'outils (essai C) ont été décidés après avoir observé les échecs de la version 1 (essai B). Les essais B et C sont des étapes d'ingénierie exploratoires, pas des expériences à protocole figé.
+**Statut des essais.** Le protocole de l'essai A a été fixé avant les essais : un seul run par condition, sans modification du modèle ni du prompt après lecture des résultats. En revanche, les changements de la version 2 de la boucle d'outils (essai C) ont été décidés après avoir observé les échecs de la version 1 (essai B). Les essais B et C sont des étapes d'ingénierie exploratoires, pas des expériences à protocole figé. L'essai D suit un protocole figé avant le run (`docs/protocole_H3.md`) ; il utilise le même tirage que l'essai A, ce qui permet de comparer directement avec et sans outils.
 
-La réponse du LLM est soumise à une validation (JSON valide, décision autorisée, justification non vide) et, dans les essais B et C, au contrôle de cohérence de la section 4.5. Le repli a aussi été vérifié avec un faux LLM renvoyant des réponses inexploitables (100 replis sur 100).
+La réponse du LLM est soumise à une validation (JSON valide, décision autorisée, justification non vide) et, dans les essais B et C, au contrôle de cohérence strict de la section 4.5 ; l'essai D utilise le contrôle assoupli. Le repli a aussi été vérifié avec un faux LLM renvoyant des réponses inexploitables (100 replis sur 100).
 
 ### 6.3. Essai A : LLM sans outils, 100 transactions
 
@@ -378,7 +405,25 @@ La qualité des explications est donc inégale. La grille ci-dessus en donne une
 
 ### 6.7. Bilan de l'expérimentation
 
-Ces essais ne démontrent aucune amélioration de la qualité des décisions par rapport aux règles : le LLM reproduit les règles (98 % puis 100 % d'accord), avec un coût en temps élevé. Ils montrent en revanche que le mécanisme agentique est réalisable avec un petit modèle local : appel d'outils décidé par le LLM, relance après incohérence et repli sur les règles, à condition de borner la boucle, d'imposer le format de la réponse finale et d'allonger les délais. Les échantillons (100 puis 30 transactions, 5 fraudes dans l'essai C), un seul modèle de 3 milliards de paramètres et un seul run par essai interdisent toute généralisation. L'intérêt possible du LLM serait l'explication en langage naturel plutôt que la décision.
+Ces essais ne démontrent aucune amélioration de la qualité des décisions par rapport aux règles : le LLM reproduit les règles (98 % puis 100 % d'accord) ou les imite presque entièrement. Même avec le contrôle assoupli et les outils MCP (essai D), il ne diverge que 2 fois sur 100, sans gain de coût : écart +1,0, IC 95 % [+0,0 ; +2,0]. Le coût en temps reste élevé (61,8 s par transaction). Les essais montrent en revanche que le mécanisme agentique est réalisable avec un petit modèle local : outils servis par un serveur MCP, appel d'outils décidé par le LLM, relance après refus et repli sur les règles, à condition de borner la boucle, d'imposer le format de la réponse finale et d'allonger les délais. Les échantillons (100 transactions, 21 fraudes), un seul modèle de 3 milliards de paramètres et un seul run par essai interdisent toute généralisation. L'intérêt possible du LLM serait l'explication en langage naturel plutôt que la décision.
+
+### 6.8. Essai D : protocole H3, outils MCP et contrôle assoupli
+
+L'essai D applique le protocole fixé avant le run (`docs/protocole_H3.md`). Objectif : savoir si le LLM peut faire mieux que les règles quand il peut réellement s'en écarter. Les outils sont servis par un serveur MCP en stdio (`scripts/serveur_fraude.py`) et le contrôle de cohérence est assoupli (section 4.5). Échantillon : le même tirage de 100 transactions de la zone grise que l'essai A (21 fraudes), `qwen2.5:3b`, température 0, sans décision suggérée, un seul run par condition.
+
+| Sur les mêmes 100 transactions (21 fraudes) | Autorisées | Vérifiées | Bloquées | Coût (c_revue = 0,5) |
+|---|---|---|---|---|
+| Règles seules | 0 | 98 | 2 | 49,0 |
+| LLM + outils MCP | 0 | 100 | 0 | 50,0 |
+| Tout vérifier | 0 | 100 | 0 | 50,0 |
+| Tout bloquer | 0 | 0 | 100 | 79,0 |
+
+- **Critère principal.** Écart de coût `coût(LLM) − coût(règles)` = +1,0. L'intervalle de confiance à 95 % du bootstrap par blocs de 24 pas de temps (6 blocs présents dans l'échantillon, 2 000 tirages) est [+0,0 ; +2,0]. La borne basse n'est pas strictement négative : **H3 n'est pas soutenue**. Le LLM égale « tout vérifier » et ne bat pas les règles.
+- **Divergences.** 2 divergences acceptées, toutes deux des fraudes que les règles bloquaient et que le LLM envoie en revue, soit +1,0 de coût. Aucune décision absurde (écart de coût espéré supérieur à 0,5 ou décision contraire aux seuils) sur 100. Accord avec les règles : 98 %.
+- **Fiabilité.** 97/100 réponses valides, 3 replis sur les règles (`regles(repli_invalide)`), 0 relance. 97/100 transactions avec au moins un appel d'outil, 1,97 tour en moyenne.
+- **Latence et jetons.** 61,8 s par transaction en moyenne (6 220 s pour le run, environ 1 h 44) ; 1 098 jetons en entrée et 308 en sortie par transaction.
+- **File de revue.** 100 entrées (98 des règles, 2 ajoutées par le LLM), coût de revue 50,0 ; aucune autorisation ni blocage, donc aucun coût hors revue.
+- **Limites.** Un seul modèle, un seul prompt, un seul run, 21 fraudes ; le choix des outils n'est pas évalué ; 3 replis réduisent le nombre de décisions prises par le LLM. Résultat non généralisable.
 
 ## 7. Journalisation et traçabilité des décisions
 
@@ -435,13 +480,13 @@ Dans le mode par défaut, les outils de l'arbitre sont des tables précalculées
 
 L'essai sur 100 transactions montre que le modèle testé adopte systématiquement la décision « vérifier », avec ou sans la décision suggérée par les règles.
 
-Avec la boucle d'outils, le contrôle de cohérence est strict : il n'accepte que la décision des règles, donc la décision du LLM ne peut pas différer. La question « le LLM décide-t-il mieux que les règles ? » reste ainsi sans réponse dans le mode agentique : seule la qualité de la justification peut être comparée.
+Avec la boucle d'outils stricte (essai C), la décision du LLM ne peut pas différer de celle des règles. Le contrôle a donc été assoupli et le protocole H3 exécuté (essai D, section 6.8) : le LLM peut diverger dans la limite d'un écart de coût espéré de 0,5. Il diverge effectivement 2 fois sur 100, sans décision absurde, mais sans gain de coût : 50,0 contre 49,0 pour les règles, IC 95 % [+0,0 ; +2,0]. La question « le LLM décide-t-il mieux que les règles ? » reçoit donc une réponse négative sur cet échantillon, avec la qualité de la justification comme seul apport distinct.
 
-La fiabilité du mécanisme dépend du modèle : avec la première version de la boucle, 21 transactions sur 30 sont retombées sur les règles. Les corrections de la version 2 ont été décidées après avoir vu ces résultats et ne sont validées que sur les mêmes 30 transactions.
+La fiabilité du mécanisme dépend du modèle : avec la première version de la boucle, 21 transactions sur 30 sont retombées sur les règles ; les corrections de la version 2 (30/30 valides) ont été décidées après ces résultats. Avec le serveur MCP et le contrôle assoupli, 97 réponses sur 100 sont valides (3 replis).
 
-Le temps de réponse sur CPU reste une limite pratique : environ 53 secondes par transaction avec les outils, soit environ 53 heures pour toute la zone grise du test. Le choix d'outils du LLM n'est pas évalué, et un seul cas de relance a été observé.
+Le temps de réponse sur CPU reste une limite pratique : environ 53 secondes par transaction avec les outils (61,8 s avec le serveur MCP), soit environ 53 heures pour toute la zone grise du test. Le choix d'outils du LLM n'est pas évalué, et un seul cas de relance a été observé.
 
-Des expérimentations complémentaires avec d'autres modèles, des prompts différents, un contrôle de cohérence moins strict et des critères d'évaluation plus approfondis seraient nécessaires avant d'envisager son utilisation dans une prise de décision réelle.
+Des expérimentations complémentaires avec d'autres modèles, des prompts différents et des critères d'évaluation plus approfondis seraient nécessaires avant d'envisager son utilisation dans une prise de décision réelle.
 
 ### 9.5. Limites du jeu de données et des hypothèses
 
@@ -459,7 +504,9 @@ Le coût d'une revue humaine (0,5) est une hypothèse du projet, et la revue est
 | PageRank, Louvain, composantes connexes | Mesurés (igraph) mais non livrés comme variables : redondants avec le degré entrant |
 | Option hybride avec IEEE-CIS | Abandonnée d'un commun accord (délai) |
 | Interface Streamlit | Réalisée, avec une version HTML autonome en secours |
-| LLM en zone grise | Testé sur 100 transactions sans outils, puis sur 30 transactions avec la boucle d'outils, en deux versions (qwen2.5:3b) |
+| LLM en zone grise | Testé sur 100 transactions sans outils, sur 30 transactions avec la boucle d'outils en deux versions, puis sur 100 transactions avec les outils MCP et le contrôle assoupli (protocole H3, qwen2.5:3b) |
+| Outils de l'arbitre en mode agentique | Servis par un serveur MCP en stdio (`scripts/serveur_fraude.py`), avec client MCP, ressources et prompt ; contrôle de cohérence assoupli (`controler_decision`) |
+| Planificateur (chapitre 5) | Un appel LLM par transaction produit un plan JSON validé par Pydantic (une relance), exécuté par l'hôte via MCP ; 4 outils MCP ; essai sur 20 transactions (section 5.5) |
 
 ## 10. Conclusion
 
@@ -469,8 +516,8 @@ Réponses aux hypothèses de départ :
 
 - **H1, confirmée avec une nuance.** Le signal graphe, faible seul, améliore la détection en fusion (PR-AUC du test de 0,469 à 0,610, rappel à FPR 1 % de 0,374 à 0,482). Ce gain vient surtout de l'ancienneté et de l'activité des comptes destinataires, pas d'un effet de réseau.
 - **H2, confirmée très faiblement et de façon fragile.** À la valeur de référence, l'arbitre à règles réduit le coût global de 0,7 % par rapport à « tout vérifier » (7 535 contre 7 585). Le résultat dépend du coût d'une revue et de la version du risque calibré, et l'essentiel du coût (5 780 unités) vient de fraudes autorisées en zone claire, hors de portée de l'arbitre.
-- **H3, non confirmée.** Sans outils, le LLM testé répond « vérifier » dans 100 % des cas sur 100 transactions. Avec la boucle d'outils, il reproduit les règles à 100 % sur 30 transactions, ce qui est imposé par le contrôle de cohérence. Dans les deux cas, il n'améliore pas les décisions des règles, à un coût en temps élevé.
+- **H3, non confirmée.** Sans outils, le LLM testé répond « vérifier » dans 100 % des cas sur 100 transactions (coût 50 contre 49). Avec la boucle d'outils stricte, il reproduit les règles à 100 % sur 30 transactions. Avec le protocole H3 (100 transactions, outils MCP, contrôle assoupli), il diverge 2 fois des règles, sans décision absurde, mais avec un coût de 50,0 contre 49,0 (écart +1,0 ; IC 95 % [+0,0 ; +2,0]). Dans tous les cas, il n'améliore pas les décisions des règles, à un coût en temps élevé.
 
-LangGraph organise les différentes étapes du traitement, depuis les analyses parallèles jusqu'à la décision et à la journalisation, avec un repli sur les règles si le LLM échoue. Le flux est fixé par le code : le système est à faible autonomie. Dans son mode agentique optionnel, le LLM choisit s'il consulte deux outils, dans une boucle bornée avec une relance unique et un repli sur les règles.
+LangGraph organise les différentes étapes du traitement, depuis les analyses parallèles jusqu'à la décision et à la journalisation, avec un repli sur les règles si le LLM échoue. Le flux est fixé par le code : le système est à faible autonomie. Dans son mode agentique optionnel, les outils sont servis par un serveur MCP et le LLM choisit s'il les consulte, dans une boucle bornée avec une relance unique et un repli sur les règles. Dans la variante planificatrice (section 5.5), un seul appel LLM produit un plan d'outils valide (20/20 sur 20 transactions), que l'hôte exécute ensuite sans appel LLM par étape ; la qualité des décisions n'est pas mesurée.
 
 Ces résultats montrent l'intérêt d'une architecture multi-signaux pour la détection, tout en soulignant que le gain décisionnel obtenu reste limité et sensible à la dérive. Les principales pistes d'amélioration sont le recalibrage des seuils sous dérive, l'évaluation d'autres modèles de langage et le test sur un jeu de données dont le graphe est plus riche.
