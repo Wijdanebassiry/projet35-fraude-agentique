@@ -184,7 +184,7 @@ Quatre outils donnent accès aux données de la transaction en cours. Deux exist
 Deux autres ont été ajoutés pour le planificateur (section 5.5) :
 
 - `fraudes_connues_destinataire` : nombre et part de fraudes déjà connues du destinataire, avec le retard de 24 pas de temps ;
-- `risque_calibre` : risque calibré et zone de décision.
+- `risque_calibre` : risque calibré, zone de décision et raisons principales (3 variables qui augmentent le plus le risque, avec leur contribution).
 
 Ces outils lisent des tables calculées uniquement à partir des transactions antérieures (section 3.3), sans interroger Neo4j (section 3.6). Ils sont utilisés de deux façons selon le mode d'exécution :
 
@@ -277,7 +277,7 @@ Un arbitre qui autorise des transactions en zone grise est donc fragile sous dé
 
 Le planificateur est une variante de l'orchestration agentique : au lieu de laisser le LLM appeler les outils un par un dans une boucle, un seul appel LLM produit un plan JSON de la forme `{"steps": [{step, description, tool, args}]}` pour la transaction courante. Le plan est validé par Pydantic : 1 à 4 étapes numérotées 1..k, outil choisi parmi les 4 outils MCP, seul argument autorisé `transaction_id`, qui doit être égal à la transaction courante. En cas d'erreur de validation, le message d'erreur est renvoyé au LLM pour une seule relance ; sinon le plan est refusé. L'hôte exécute ensuite le plan avec les outils MCP, sans aucun appel LLM par étape : le choix des outils est délégué au LLM, mais l'exécution reste sous le contrôle du code.
 
-Deux outils ont été ajoutés au serveur MCP pour ce planificateur : `fraudes_connues_destinataire` (nombre et part de fraudes déjà connues du destinataire, labels retardés de 24 pas de temps) et `risque_calibre` (risque calibré et zone de décision). Le module `scripts/planificateur.py` est couvert par 17 tests à faux LLM (`scripts/test_planificateur.py`).
+Deux outils ont été ajoutés au serveur MCP pour ce planificateur : `fraudes_connues_destinataire` (nombre et part de fraudes déjà connues du destinataire, labels retardés de 24 pas de temps) et `risque_calibre` (risque calibré, zone de décision et raisons principales). Le module `scripts/planificateur.py` est couvert par 17 tests à faux LLM (`scripts/test_planificateur.py`).
 
 **Chaînage et arrêt (chapitre 5, section 1.3).** Le plan s'arrête à la première étape en échec : si un outil renvoie une erreur, l'hôte n'exécute pas les étapes suivantes (test `test_execution_arrete_apres_echec`). En revanche, la sortie de l'étape k n'alimente pas l'étape k+1 : les quatre outils ne prennent que `transaction_id`, donc chaque étape est une consultation indépendante de la même transaction. Le chaînage de données prévu par le cours n'a pas d'objet dans ce système : le plan est une liste d'outils à consulter, pas un pipeline de calculs. Le test du serveur (`scripts/test_serveur_mcp.py`), corrigé pour prendre l'identifiant d'une transaction présente dans `risque_calibre.parquet`, passe sur les 4 outils.
 
