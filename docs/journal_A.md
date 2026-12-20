@@ -1,6 +1,6 @@
 # Journal de bord A — modèle et évaluation
 
-Dernière mise à jour : 10/12/2026. Les résultats ci-dessous ont été régénérés après le recalcul des features de graphe de B.
+Dernière mise à jour : 20/12/2026. Les résultats des sections jusqu'à « Limite des soldes PaySim » ont été régénérés après le recalcul des features de graphe de B ; les sections suivantes (incertitude, fraudes manquées, juge LLM, biais de position) ajoutent les scripts 160 à 182.
 
 ## Données et protocole
 
@@ -45,3 +45,50 @@ La recalibration n’améliore donc pas uniformément le coût. Le coût global 
 ## Limite des soldes PaySim
 
 L’ajout des soldes porte la PR-AUC et le rappel à 1,0 sur le test. C’est un artefact très fort du simulateur PaySim; ces variables sont donc exclues des résultats principaux et conservées comme analyse de limite/robustesse.
+
+## Incertitude du gain de l'arbitre (script 160)
+
+Question : le gain de l'arbitre à règles (7 535 contre 7 585 pour « tout vérifier » à `c_revue = 0,5`) est-il autre chose que du bruit d'échantillonnage ? Méthode : le coût de chaque transaction du test (43 550 transactions, 1 600 fraudes) est calculé sous chaque politique, puis les transactions sont rééchantillonnées avec remise (2 000 tirages, graine 0) ; l'intervalle à 95 % est donné par les percentiles 2,5 et 97,5 de l'écart « référence − arbitre ». Résultats dans `results/bootstrap_cout.csv`.
+
+| `c_revue` | Référence | Gain observé de l'arbitre | IC 95 % |
+|---:|---|---:|---|
+| 0,25 | tout vérifier | 7 | [−4,0 ; 17,2] (inclut 0) |
+| 0,25 | tout bloquer | 1 880 | [1 802,2 ; 1 960,3] |
+| 0,50 | tout vérifier | 50 | [37,0 ; 63,0] |
+| 0,50 | tout bloquer | 1 028 | [972,0 ; 1 079,5] |
+| 1,00 | tout vérifier | 136 | [114,0 ; 160,0] |
+| 1,00 | tout bloquer | −676 | [−728,0 ; −628,0] |
+
+Lecture : à `c_revue = 0,5` le gain sur « tout vérifier » (0,7 %) est petit mais distinguable de zéro ; à 0,25 il ne l'est pas ; à 1,0 il est de 1,5 % sur « tout vérifier », mais l'arbitre coûte 676 de plus que « tout bloquer » : les seuils sont dérivés de `c_revue = 0,5` et ne sont pas optimaux ailleurs. Limite : le rééchantillonnage est i.i.d. ; il ignore la dérive temporelle et les clients qui reviennent, et ne mesure que le bruit d'échantillonnage, pas l'incertitude sur `c_FN`, `c_FP` et `c_revue`.
+
+## Fraudes manquées en zone claire (scripts 175 à 177)
+
+Les 289 fraudes du test dont le risque calibré est sous 0,025 sont autorisées sans passer par l'arbitre ; elles coûtent 5 780 sur 7 535. Les scripts 175 (concentration et calibration), 176 (steps de fin de période) et 177 (volume de transactions par step) décrivent ces cas. Ce sont des diagnostics sur le test : aucune correction n'en a été tirée.
+
+- **Taux de fraudes manquées stable, prévalence en hausse.** La part des fraudes qui se trouvent en zone claire est de 17,3 % en validation (182 sur 1 052) et de 18,1 % en test (289 sur 1 600). La prévalence passe de 1,30 % (1 052 sur 81 080) en validation à 3,67 % (1 600 sur 43 550) en test.
+- **Calibration en zone claire.** Validation : 182 fraudes attendues (somme des risques calibrés), 182 observées ; ce ratio de 1,00 est attendu par construction, la régression isotone étant ajustée sur la validation. Test : 117,4 attendues, 289 observées (ratio 2,46) ; taux observé 7,32 ‰ contre 2,98 ‰ attendu. La calibration sous-estime donc le risque quand la prévalence monte.
+- **Un seul type de fraude manqué.** Les 289 fraudes sont toutes des CASH_OUT (9,1 ‰ des 31 749 CASH_OUT de la zone claire) ; aucun des 7 707 TRANSFER de la zone claire n'est une fraude.
+- **Un seuil plus bas ne règle presque rien.** Une revue ne vaut le coût que si le taux de fraude dépasse `c_revue / c_FN = 25 ‰`. Dans la zone claire du test, seule la tranche de risque [0,01 ; 0,015) le dépasse (292 transactions, 10 fraudes, 34,3 ‰) ; la tranche [0,005 ; 0,01) est à 13,1 ‰ et la tranche [0,002 ; 0,005), qui contient 161 des 289 fraudes, à 7,5 ‰. Revoir la seule tranche rentable aurait économisé environ 54 sur le test (10 × 20 − 292 × 0,5), soit 0,7 % du coût global : un ordre de grandeur calculé a posteriori, pas un réglage retenu.
+- **Steps à très faible volume.** Dans le test, 169 des 289 fraudes manquées (58,5 %) se trouvent dans des steps de 30 transactions ou moins, où 95,9 % des transactions sont des fraudes (1 089 transactions, 1 044 fraudes). Le même régime existe en validation (490 transactions, 468 fraudes, 95,5 % ; 67 des 182 fraudes manquées, 36,8 %), mais il pèse plus en test : 65 % des fraudes du test sont dans ces steps, contre 44 % en validation. Les 24 derniers steps du test comptent 282 transactions, toutes frauduleuses ; 52 sont en zone claire (toutes CASH_OUT, risque calibré de 0,0009 à 0,0095).
+- **Le volume n'est pas une variable utilisable.** Le volume du step courant n'est connu qu'après coup. La version causale (volume du step précédent) discrimine peu : en test, 44,4 ‰ de fraude après un step de 30 transactions ou moins contre 16,5 ‰ après un step de plus de 500 ; en validation, 13,2 ‰ contre 8,7 ‰. Ce volume reflète vraisemblablement la façon dont PaySim injecte les fraudes ; comme les soldes, il n'est pas ajouté au modèle principal.
+
+Fichiers : `results/analyse_zone_claire.csv`, `results/calibration_zone_claire.csv`, `results/zoom_steps_zone_claire.csv`, `results/volume_par_step.csv`.
+
+## Juge LLM à grille binaire (scripts 180 et 181)
+
+Chacune des 60 justifications de la grille humaine (30 des règles, 30 du LLM avec outils) est notée isolément par `qwen2.5:3b` sur les quatre critères de `docs/grille_justifications.md` (ancrage, cohérence, absence d'invention, lisibilité). La sortie est contrainte par un schéma pydantic `Literal[0, 1]` ; le juge reçoit les faits de la transaction (risque, raisons SHAP, `p_arbitre`, seuils, résultats des outils), jamais le label de fraude. Résultats dans `results/juge_llm_notes.csv` et `results/juge_llm_accord.csv` (v1, référence), `…_v2.csv` (v2).
+
+- **Format.** 60 réponses valides sur 60 dans les deux versions, sans relance (environ 7 s par jugement).
+- **v1 (référence).** Cohérence et lisibilité : tout à 1 des deux côtés (aucune variance, kappa non défini). Absence d'invention : la grille humaine relève 6 défauts (tous sur les justifications du LLM) ; le juge met 1 partout et n'en retrouve aucun (kappa 0,00). Ancrage : le juge retrouve les 6 défauts mais en signale 21 de plus que la grille humaine juge corrects (sur les 30 lignes du LLM, précision 6 sur 27) ; accord brut 0,65, kappa 0,24 sur 60 lignes (0,05 sur les seules lignes du LLM). Score moyen sur 4 : règles 4,00 (humain) et 4,00 (juge) ; LLM 3,60 (humain) et 3,10 (juge).
+- **v2 (contexte enrichi : coûts, définition de `p_arbitre`, glose des contributions SHAP et de la valeur −1).** Le contexte a été corrigé après lecture des désaccords de la v1 ; la v2 est donc réglée sur les mêmes 60 lignes et ne sert pas de référence. Elle n'améliore rien : ancrage accord 0,55 et kappa 0,08 ; le juge ne retrouve plus que 4 des 6 défauts, signale 25 fausses alertes dont 8 sur des justifications des règles ; absence d'invention : 0 défaut sur 6 retrouvé, une fausse alerte (kappa −0,03) ; une justification du LLM (6301227) reçoit 0 aux quatre critères.
+- **Lecture.** Avec un modèle de 3 milliards de paramètres, le juge ne peut pas remplacer la relecture humaine, et enrichir son contexte n'y change rien. Il conserve toutefois le classement « règles meilleures que LLM ».
+- **Limites.** Le juge est le même modèle que celui qui a écrit les justifications du LLM. La grille humaine a été pré-remplie avec l'aide d'une IA puis relue par les deux membres : elle n'est pas totalement indépendante. Seuls 6 défauts humains sont disponibles pour l'ancrage et 6 pour l'absence d'invention, donc les kappa sont très instables.
+- **Relecture des désaccords** (27 cas, verdicts et raisons dans `results/desaccords_juge_verdicts.csv`). Relecture réalisée avec l'aide d'un assistant IA, les faits des traces sous les yeux. *Absence d'invention* (6 cas, grille humaine 0 / juge 1) : la grille humaine a raison dans les 6 cas, dont 2 plus discutables (6348698 et 6281987, où « risque élevé » et « activité récente » reposent sur une interprétation) ; les 4 autres sont des contradictions nettes avec les sorties des outils (par exemple « l'origine n'est pas un transfert » alors que `is_transfer = 1`). *Ancrage* (21 cas, grille humaine 1 / juge 0) : la grille humaine a raison dans 19 cas, le juge dans 1 cas (6259549 : « faible risque » à 0,284 et « les outils ont indiqué pas de signes de fraude », ce que les sorties ne disent pas), et 1 cas est ambigu (6298435). Les fausses alertes viennent de formulations vagues que le juge ne peut pas vérifier (« pas de changement significatif dans les autres facteurs ») et, en v1, de l'absence des coûts `c_FN = 20` et `c_FP = 1` dans son contexte. Deux justifications notées 1 en absence d'invention mériteraient peut-être un 0 : 6283440 (« montant 12.93 » est en réalité `log_amount`, « historique négatif » est la valeur −1) et 6259549. La grille n'a pas été modifiée après la comparaison.
+
+## Biais de position du juge (script 182)
+
+Le même juge compare les justifications des règles et du LLM par paires, en choix forcé, chaque paire étant présentée dans les deux ordres (30 paires, 60 jugements, `results/biais_position.csv`). Il choisit la deuxième position (B) dans les deux ordres pour 24 paires sur 30 et la première (A) dans aucune ; son verdict n'est stable (même justification dans les deux ordres) que pour 6 paires (3 règles, 3 LLM) ; la part de « A » sur les 60 jugements est de 0,10. Le verdict dépend donc de l'ordre, comme l'annonce le chapitre 2, mais dans le sens inverse de celui du cours (préférence pour la deuxième option). C'est ce qui motive la notation isolée par grille binaire ; celle-ci évite le biais par construction mais ne détecte pas les inventions. Limites : un seul modèle, un seul prompt, température 0, 30 paires, pas d'option « égalité ».
+
+## Choix de ne pas implémenter Code as Action
+
+Le registre de l'agent contient quatre outils fixes qui ne prennent que `transaction_id` : il n'y a pas d'explosion d'outils à résoudre. Les actions (vérifier, bloquer) sont des opérations métier à effet de bord, qui relèvent du plan JSON auditable et validable (chapitre 5, « Plan JSON ou plan en code ? »). Exécuter du code généré aurait exigé une sandbox isolée (conteneur Docker ou micro-VM) ; `exec()` n'en est pas une (chapitre 3). Les analyses de ce journal sont des scripts écrits et relus par nous, pas du code généré par le LLM.
