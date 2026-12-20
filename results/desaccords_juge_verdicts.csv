@@ -10,7 +10,7 @@ ancrage,6313126,H,nette,"Risque 0,050 et dest_gap_last_in non disponible (NaN) c
 ancrage,6339946,H,nette,"Risque 0,058 et dest_gap_last_in +2,69 corrects ; « pas assez de données » correspond au résultat NaN de l'outil."
 ancrage,6282202,H,nette,"Risque 0,142, heure 8, absence de transaction récente (dest_in_count_24 = 0) et « 16 % » (= p_arbitre 0,1629) sont dans les faits."
 ancrage,6357739,H,nette,"Risque 0,058 et log_amount 13,26 sont dans les faits ; orig_prev_tx est une sortie de l'outil."
-ancrage,6283440,H,nette,"Chaque valeur citée existe dans les faits (risque 0,112, heure 8, 12,93 = log_amount, 3 transactions passées). Problème de signification (voir note), pas d'ancrage."
+ancrage,6283440,?,ambigu,"Chaque valeur citée existe dans les faits (risque 0,112, heure 8, 12,93 = log_amount, 3 transactions passées), donc l'ancrage au sens strict tient ; mais « montant 12.93 » est un logarithme et « historique négatif » est la valeur vide −1 : problème de signification qui relève de l'absence d'invention. Verdict initial de l'assistant : H ; relecture humaine : ? ; retenu : ?."
 ancrage,6320721,H,nette,"Risque 0,112 et dest_gap_last_in +2,78 corrects ; formule vague sur les autres facteurs."
 ancrage,6281785,H,nette,"Risque 0,460, heure 2, orig_prev_tx = 0 et « règles statistiques à 0.30 » (= p_arbitre) sont dans les faits."
 ancrage,6360208,H,nette,"Risque 0,050, dest_gap_last_in non disponible, log_amount et dest_in_amount_past figurent dans les raisons."
