@@ -346,6 +346,20 @@ Séquences d'outils : `voisinage_destinataire` seul 8 ; `historique_emetteur` se
 - **Lecture.** Les deux agents et le superviseur répondent de façon valide sur les 30 transactions, sans repli, et les deux agents appellent leur outil 30 fois sur 30. Le superviseur choisit toujours `verifier`. Les règles donnent aussi `verifier` pour 29 transactions sur 30 ; la 30e décision diffère et coûte 0 pour les règles contre 0,5 pour le superviseur. Le superviseur ne bat donc pas les règles sur cet échantillon : la topologie montre surtout que le mécanisme fonctionne (agents séparés, avis transmis, garde-fou).
 - **Réserve.** 30 transactions, un seul modèle, un seul prompt, un seul run ; le coût est presque uniquement du coût de revue (30 revues sur 30) ; la qualité des avis des agents n'est pas évaluée séparément ; résultat non généralisable.
 
+### 4.16 Courbe des jetons par tour (tâche 11, 19/12/2026)
+
+**Principe.** `scripts/165_courbe_tokens.py` lit une ou plusieurs traces JSONL (champ `llm_tokens_json` ou `plan_tokens_json`) et calcule les jetons moyens par tour de la boucle LLM. Il écrit `results/tokens_par_tour.csv` et, si matplotlib est installé, la figure `results/tokens_par_tour.png`.
+
+**Commande.** `python scripts/165_courbe_tokens.py results/traces_protocole_H3_llm.jsonl` (traces du protocole H3, 100 transactions).
+
+| Tour | Appels | Jetons entrée moyens | Jetons sortie moyens | Jetons total moyens |
+|---|---|---|---|---|
+| 1 | 100 | 524 | 260 | 784 |
+| 2 | 97 | 592 | 50 | 642 |
+
+- **Lecture.** Le tour 1 est l'appel qui choisit les outils : il produit en moyenne 260 jetons de sortie. 97 transactions sur 100 font un tour 2 : le prompt grossit (592 jetons d'entrée, environ +68) et la sortie tombe à 50 jetons, car le tour 2 ne fait plus que rendre la décision finale. 3 transactions s'arrêtent au tour 1.
+- **Réserve.** Une seule trace (protocole H3), un seul modèle ; la figure n'a pas pu être tracée sur le poste de calcul (matplotlib absent), seul le CSV est produit.
+
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
@@ -437,6 +451,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 - [x] `python -m pytest scripts/test_arbitre_agentique.py` : 10 tests passent sur le poste (11/12/2026).
 - [x] Planificateur (tâche 6) : `scripts/planificateur.py` (un appel LLM par transaction, plan JSON validé par Pydantic, une relance, exécution par l'hôte via MCP), 2 outils MCP ajoutés, 17 tests (`scripts/test_planificateur.py`), essai sur 20 transactions (section 4.14).
 - [x] Topologie superviseur (tâche 10) : `scripts/superviseur.py` (deux agents spécialisés, superviseur), 13 tests (`scripts/test_superviseur.py`), essai réel sur 30 transactions (section 4.15).
+- [x] Courbe des jetons par tour (tâche 11) : `scripts/165_courbe_tokens.py`, `results/tokens_par_tour.csv` (tour 1 : 100 appels, 784 jetons ; tour 2 : 97 appels, 642 jetons ; section 4.16).
 
 ### Démonstration et mesures
 - [x] Démonstration (console et notebook) et tableau de bord HTML autonome (section 4.11).

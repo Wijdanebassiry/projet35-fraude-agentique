@@ -87,6 +87,14 @@ pip install -r requirements.txt
 
 Vérification : un fichier `.parquet` récupéré correctement pèse plusieurs Mo (`data/paysim_split.parquet` : environ 126 Mo). S'il ne fait que quelques centaines d'octets, c'est un simple pointeur : relancer `git lfs pull`.
 
+## Données
+
+Les fichiers `.parquet` du dépôt sont des pointeurs Git LFS de quelques octets. Après un clone, `git lfs pull` les récupère ; si ce n'est pas possible (LFS indisponible, quota dépassé), le dossier `data.zip` est disponible sur Google Drive :
+
+**https://drive.google.com/drive/folders/19sp0_wcm8fQNg01Q44gW4xSQbFrmh6QV?usp=sharing**
+
+Télécharger `data.zip`, le décompresser, puis copier les fichiers `.parquet`, `seuils.json` et `risque_calibre.parquet` dans `data/` à la racine du projet. Les scripts se lancent ensuite normalement. `data.zip` ne doit pas être commité (il n'est pas suivi par Git).
+
 ## Voir les résultats sans rien recalculer
 
 Les résultats déjà calculés sont dans `results/` et `data/`.

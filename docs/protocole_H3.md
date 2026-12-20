@@ -74,7 +74,7 @@ Règle de cohérence retenue pour le contrôle : accepter la décision du LLM si
 
 - **Règle d'arrêt :** un seul run par condition. Pas de modification du prompt, du modèle ou de l'échantillon après avoir vu les résultats. Si le run dépasse 3 h ou si le serveur MCP échoue, on l'arrête et on note l'incident.
 - **Limite de temps :** si le run LLM ne finit pas avant le 21/12, on le coupe à `n = 50` et on le signale comme exploratoire.
-- **Sauvegarde :** journal `data/decisions_protocole_H3.parquet` et trace `results/traces_protocole_H3.jsonl`.
+- **Sauvegarde :** journaux `data/decisions_protocole_H3_regles.parquet` (règles seules) et `data/decisions_protocole_H3_llm.parquet` (LLM + outils MCP), traces `results/traces_protocole_H3_regles.jsonl` et `results/traces_protocole_H3_llm.jsonl`.
 
 ## 8. Ce que ce protocole ne permet pas de dire
 
