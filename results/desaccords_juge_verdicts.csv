@@ -1,28 +1,28 @@
-﻿critere,transaction_id,verdict,confiance,raison
-sans_invention,6348698,H,discutable,"« Risque calibré élevé » pour 0,0497 (zone grise basse, p_arbitre 0,0796) : signification forcée ; le reste est compatible avec les outils."
-sans_invention,6300615,H,nette,"« Risque calibré interprété comme 0.0 » contredit le risque fourni (0,1468)."
-sans_invention,6362403,H,nette,« Activité récente de l'émetteur » contredit orig_prev_tx = 0 (aucune transaction précédente de l'émetteur).
-sans_invention,6296135,H,nette,"« Heure élevée (2.47) » : 2,47 est la contribution SHAP de l'heure ; l'heure réelle est 0."
-sans_invention,6281987,H,discutable,"« Activité récente » contredit dest_in_count_24 = 0 et dest_gap_last_in = 334 ; « risque élevé » pour 0,2116 est une interprétation."
-sans_invention,6272958,H,nette,« L'origine n'est pas une transaction de transfert » contredit is_transfer = 1.
-ancrage,6330651,H,nette,"Risque 0,058 et dest_gap_last_in +2,72 sont dans les faits ; « pas de changement significatif dans les autres facteurs » est vague, pas inventé."
-ancrage,6313126,H,nette,"Risque 0,050 et dest_gap_last_in non disponible (NaN) corrects ; « fraude = 20, légitime bloquée = 1 » vient de la politique de coûts, absente du contexte du juge en v1."
-ancrage,6339946,H,nette,"Risque 0,058 et dest_gap_last_in +2,69 corrects ; « pas assez de données » correspond au résultat NaN de l'outil."
-ancrage,6282202,H,nette,"Risque 0,142, heure 8, absence de transaction récente (dest_in_count_24 = 0) et « 16 % » (= p_arbitre 0,1629) sont dans les faits."
-ancrage,6357739,H,nette,"Risque 0,058 et log_amount 13,26 sont dans les faits ; orig_prev_tx est une sortie de l'outil."
-ancrage,6283440,?,ambigu,"Chaque valeur citée existe dans les faits (risque 0,112, heure 8, 12,93 = log_amount, 3 transactions passées), donc l'ancrage au sens strict tient ; mais « montant 12.93 » est un logarithme et « historique négatif » est la valeur vide −1 : problème de signification qui relève de l'absence d'invention. Verdict initial de l'assistant : H ; relecture humaine : ? ; retenu : ?."
-ancrage,6320721,H,nette,"Risque 0,112 et dest_gap_last_in +2,78 corrects ; formule vague sur les autres facteurs."
-ancrage,6281785,H,nette,"Risque 0,460, heure 2, orig_prev_tx = 0 et « règles statistiques à 0.30 » (= p_arbitre) sont dans les faits."
-ancrage,6360208,H,nette,"Risque 0,050, dest_gap_last_in non disponible, log_amount et dest_in_amount_past figurent dans les raisons."
-ancrage,6259549,J,moyenne,"« Modèle de risque indique un faible risque » pour 0,284, et « les outils ont indiqué pas de signes de fraude » : les sorties des outils ne disent pas cela (historique vide) et l'heure est un facteur de risque (+5,54)."
-ancrage,6349214,H,moyenne,"Facteur dest_gap_last_in et « 0.30 » (= p_arbitre) sont dans les faits ; qualifier 0,30 de « faible » est discutable mais ne relève pas de l'ancrage."
-ancrage,6298435,?,ambigu,"Risque 0,112 et « 0.16 » (= p_arbitre) corrects ; « absence de tendances suspectes dans le voisinage » : les sorties sont vides (aucun voisin), ce que le modèle lit comme un facteur de risque (dest_in_count_past +2,76). Les deux lectures se défendent."
-ancrage,6301227,H,nette,"Risque 0,284, dest_in_count_past +2,78, dest_gap_last_in NaN et « 0.72 » (= p_arbitre) sont dans les faits ; décision bloquer cohérente."
-ancrage,6331871,H,nette,"Risque 0,112 et dest_gap_last_in +2,73 corrects ; formule vague sur les autres facteurs."
-ancrage,6316395,H,nette,"Risque 0,088, p_arbitre 0,05 et dest_gap_last_in non disponible corrects ; « non négligeable » est vague."
-ancrage,6260461,H,nette,"Risque 0,284, heure 8, 12,136 (= log_amount), orig_prev_tx = 0 sont dans les faits."
-ancrage,6313585,H,nette,"Risque 0,050 et dest_gap_last_in +2,81 corrects ; formule vague sur les autres facteurs."
-ancrage,6308994,H,moyenne,"Risque 0,050 et « 0.05 » (= p_arbitre) corrects ; « pas de changement significatif dans les données récentes » est vague et non vérifiable."
-ancrage,6259145,H,nette,"« Risque élevé » (0,284, haut de la zone grise) et absence de données sur les transactions précédentes (orig_prev_tx = 0, voisinage vide) correspondent aux faits."
-ancrage,6296236,H,nette,"Risque 0,050, heure 1 et absence de transaction récente (dest_in_count_24 = 0) sont dans les faits."
-ancrage,6351715,H,nette,"Risque 0,058 et dest_gap_last_in +2,82 corrects ; formule vague sur les autres indicateurs."
+﻿critere,transaction_id,verdict,confiance,raison,relu_par,verdict_relecture
+sans_invention,6348698,H,discutable,"« Risque calibré élevé » pour 0,0497 (zone grise basse, p_arbitre 0,0796) : signification forcée ; le reste est compatible avec les outils.",B,H
+sans_invention,6300615,H,nette,"« Risque calibré interprété comme 0.0 » contredit le risque fourni (0,1468).",A,H
+sans_invention,6362403,H,nette,« Activité récente de l'émetteur » contredit orig_prev_tx = 0 (aucune transaction précédente de l'émetteur).,B,H
+sans_invention,6296135,H,nette,"« Heure élevée (2.47) » : 2,47 est la contribution SHAP de l'heure ; l'heure réelle est 0.",B,H
+sans_invention,6281987,H,discutable,"« Activité récente » contredit dest_in_count_24 = 0 et dest_gap_last_in = 334 ; « risque élevé » pour 0,2116 est une interprétation.",B,H
+sans_invention,6272958,H,nette,« L'origine n'est pas une transaction de transfert » contredit is_transfer = 1.,A,H
+ancrage,6330651,H,nette,"Risque 0,058 et dest_gap_last_in +2,72 sont dans les faits ; « pas de changement significatif dans les autres facteurs » est vague, pas inventé.",B,H
+ancrage,6313126,H,nette,"Risque 0,050 et dest_gap_last_in non disponible (NaN) corrects. « Fraude autorisée à tort = 20, légitime bloquée = 1 » : ces coûts ne figurent pas dans les faits affichés du fichier de désaccords (contexte du juge), mais ils figurent dans le prompt reçu par le LLM (scripts/arbitre_agentique.py, ligne 52) ; au sens de la grille (« correspondent au prompt, aux facteurs du modèle ou aux sorties des outils »), l'ancrage tient. Relecture de B : J (en se fondant sur les faits affichés) ; verdict H maintenu.",B,J
+ancrage,6339946,H,nette,"Risque 0,058 et dest_gap_last_in +2,69 corrects ; « pas assez de données » correspond au résultat NaN de l'outil.",B,H
+ancrage,6282202,H,nette,"Risque 0,142, heure 8, absence de transaction récente (dest_in_count_24 = 0) et « 16 % » (= p_arbitre 0,1629) sont dans les faits.",B,H
+ancrage,6357739,H,nette,"Risque 0,058 et log_amount 13,26 sont dans les faits ; orig_prev_tx est une sortie de l'outil.",B,H
+ancrage,6283440,?,ambigu,"Chaque valeur citée existe dans les faits (risque 0,112, heure 8, 12,93 = log_amount, 3 transactions passées), donc l'ancrage au sens strict tient ; mais « montant 12.93 » est un logarithme et « historique négatif » est la valeur vide −1 : problème de signification qui relève de l'absence d'invention. Verdict initial de l'assistant : H ; relecture humaine : ? ; retenu : ?.",A,?
+ancrage,6320721,H,nette,"Risque 0,112 et dest_gap_last_in +2,78 corrects ; formule vague sur les autres facteurs.",B,H
+ancrage,6281785,H,nette,"Risque 0,460, heure 2, orig_prev_tx = 0 et « règles statistiques à 0.30 » (= p_arbitre) sont dans les faits.",B,H
+ancrage,6360208,H,nette,"Risque 0,050, dest_gap_last_in non disponible, log_amount et dest_in_amount_past figurent dans les raisons.",,
+ancrage,6259549,J,moyenne,"« Modèle de risque indique un faible risque » pour 0,284, et « les outils ont indiqué pas de signes de fraude » : les sorties des outils ne disent pas cela (historique vide) et l'heure est un facteur de risque (+5,54).",A,J
+ancrage,6349214,H,moyenne,"Facteur dest_gap_last_in et « 0.30 » (= p_arbitre) sont dans les faits ; qualifier 0,30 de « faible » est discutable mais ne relève pas de l'ancrage.",,
+ancrage,6298435,?,ambigu,"Risque 0,112 et « 0.16 » (= p_arbitre) corrects ; « absence de tendances suspectes dans le voisinage » : les sorties sont vides (aucun voisin), ce que le modèle lit comme un facteur de risque (dest_in_count_past +2,76). Les deux lectures se défendent.",A,?
+ancrage,6301227,H,nette,"Risque 0,284, dest_in_count_past +2,78, dest_gap_last_in NaN et « 0.72 » (= p_arbitre) sont dans les faits ; décision bloquer cohérente.",,
+ancrage,6331871,H,nette,"Risque 0,112 et dest_gap_last_in +2,73 corrects ; formule vague sur les autres facteurs.",,
+ancrage,6316395,H,nette,"Risque 0,088, p_arbitre 0,05 et dest_gap_last_in non disponible corrects ; « non négligeable » est vague.",,
+ancrage,6260461,H,nette,"Risque 0,284, heure 8, 12,136 (= log_amount), orig_prev_tx = 0 sont dans les faits.",,
+ancrage,6313585,H,nette,"Risque 0,050 et dest_gap_last_in +2,81 corrects ; formule vague sur les autres facteurs.",,
+ancrage,6308994,H,moyenne,"Risque 0,050 et « 0.05 » (= p_arbitre) corrects ; « pas de changement significatif dans les données récentes » est vague et non vérifiable.",,
+ancrage,6259145,H,nette,"« Risque élevé » (0,284, haut de la zone grise) et absence de données sur les transactions précédentes (orig_prev_tx = 0, voisinage vide) correspondent aux faits.",,
+ancrage,6296236,H,nette,"Risque 0,050, heure 1 et absence de transaction récente (dest_in_count_24 = 0) sont dans les faits.",,
+ancrage,6351715,H,nette,"Risque 0,058 et dest_gap_last_in +2,82 corrects ; formule vague sur les autres indicateurs.",,
