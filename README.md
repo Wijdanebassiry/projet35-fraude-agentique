@@ -135,11 +135,14 @@ python scripts/170_topologie_superviseur.py --n 30 --sans-suggestion   # topolog
 python scripts/165_courbe_tokens.py results/traces_protocole_H3_llm.jsonl   # courbe des jetons par tour
 python scripts/90_workflow_langgraph.py --llm ollama_outils --n 100 --sans-suggestion --sortie data/decisions_protocole_H3_llm.parquet --trace-jsonl results/traces_protocole_H3_llm.jsonl   # protocole H3, environ 1 h 45
 python scripts/140_analyse_protocole_h3.py   # comparaison LLM / règles, bootstrap par blocs
+python scripts/test_plan_agents.py           # 19 tests du superviseur planificateur, sans Ollama
+python scripts/190_workflow_planifie.py --llm faux --n 20   # plomberie, sans Ollama
+python scripts/190_workflow_planifie.py --n 30              # Ollama, environ 67 min
 ```
 
 Scripts facultatifs : `30_diagnostic_signal.py --ablation` (diagnostic du signal), `50_structure_graphe.py` (structure du graphe, demande `pip install igraph`).
 
-**LLM (facultatif).** Pour relancer l'essai avec un vrai LLM : installer [Ollama](https://ollama.com), puis `ollama pull qwen2.5:3b` et `python scripts/90_workflow_langgraph.py --llm ollama` (environ 21 s par transaction sur CPU). Le client LLM est interchangeable (`--llm aucun | faux | faux_invalide | ollama | ollama_outils`). Mode agentique (le LLM choisit d'appeler deux outils, boucle bornée, une relance, repli sur les règles) : `python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion` (environ 53 s par transaction sur CPU).
+**LLM (facultatif).** Pour relancer l'essai avec un vrai LLM : installer [Ollama](https://ollama.com), puis `ollama pull qwen2.5:3b` et `python scripts/90_workflow_langgraph.py --llm ollama` (environ 21 s par transaction sur CPU). Le client LLM est interchangeable (`--llm aucun | faux | faux_invalide | ollama | ollama_outils`). Mode agentique (le LLM choisit d'appeler les quatre outils du serveur MCP, boucle bornée, une relance, repli sur les règles) : `python scripts/90_workflow_langgraph.py --llm ollama_outils --n 30 --sans-suggestion` (environ 53 s par transaction sur CPU).
 
 **Régénérer le split et les scores de A (très facultatif).** Le notebook `exploration.ipynb` part du fichier PaySim d'origine (`PS_20174392719_1491204439457_log.csv`, à télécharger sur Kaggle et à placer dans `data/` ; ignoré par Git). Il a besoin de `data/graph_features.parquet` (étape ci-dessus). Les scripts de B n'en ont pas besoin : ils partent des fichiers fournis.
 

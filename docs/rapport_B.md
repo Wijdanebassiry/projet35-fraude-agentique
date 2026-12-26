@@ -189,7 +189,7 @@ Deux autres ont été ajoutés pour le planificateur (section 5.5) :
 Ces outils lisent des tables calculées uniquement à partir des transactions antérieures (section 3.3), sans interroger Neo4j (section 3.6). Ils sont utilisés de deux façons selon le mode d'exécution :
 
 - **Mode par défaut (règles seules, ou LLM sans outils).** Le code appelle systématiquement les deux premières fonctions et injecte leurs résultats dans le contexte. L'arbitre ne choisit pas l'outil. C'est le mode de l'essai de la section 6.3.
-- **Mode agentique (`--llm ollama_outils`).** Les outils et les seuils sont servis par un serveur MCP en stdio (`scripts/serveur_fraude.py`, FastMCP) : outils `historique_emetteur`, `voisinage_destinataire`, `fraudes_connues_destinataire` et `risque_calibre`, ressource `fraude://seuils.json`, ressource `fraude://transaction/{id}/risque`, prompt `expliquer`. Le client (`scripts/client_mcp.py`) lit les schémas depuis `list_tools()` ; le LLM décide d'appeler les outils ou non (section 4.5). Version du SDK : `mcp>=1.30,<2`. Le cours (chapitre 4) cite le SDK 2.x ; le code utilise l'API FastMCP 1.x, écrite et testée avec cette version sur Python 3.14, et le SDK 2.x n'a pas été validé ici. Le `transaction_id` est masqué au LLM et injecté par l'hôte ; les arguments fournis par le LLM sont refusés et journalisés. Dans le mode boucle d'outils, seuls les deux premiers outils sont proposés au LLM ; le planificateur (section 5.5) utilise les quatre.
+- **Mode agentique (`--llm ollama_outils`).** Les outils et les seuils sont servis par un serveur MCP en stdio (`scripts/serveur_fraude.py`, FastMCP) : outils `historique_emetteur`, `voisinage_destinataire`, `fraudes_connues_destinataire` et `risque_calibre`, ressource `fraude://seuils.json`, ressource `fraude://transaction/{id}/risque`, prompt `expliquer`. Le client (`scripts/client_mcp.py`) lit les schémas depuis `list_tools()` ; le LLM décide d'appeler les outils ou non (section 4.5). Version du SDK : `mcp>=1.30,<2`. Le cours (chapitre 4) cite le SDK 2.x ; le code utilise l'API FastMCP 1.x, écrite et testée avec cette version sur Python 3.14, et le SDK 2.x n'a pas été validé ici. Le `transaction_id` est masqué au LLM et injecté par l'hôte ; les arguments fournis par le LLM sont refusés et journalisés. Dans le mode boucle d'outils comme dans le planificateur (section 5.5), les quatre outils du serveur sont proposés au LLM.
 
 La cohérence du workflow a été vérifiée : sur toute la zone grise du test, ses décisions, justifications et probabilités sont identiques à celles du script d'arbitrage autonome (mode par défaut).
 
@@ -197,7 +197,7 @@ La cohérence du workflow a été vérifiée : sur toute la zone grise du test, 
 
 Ce mode met en œuvre les motifs Tool Use (chapitre 3 du cours) et Réflexion avec rétroaction externe (chapitre 2). Il est implémenté dans `scripts/arbitre_agentique.py` et activé par `--llm ollama_outils`. Comme dans les autres modes, le LLM n'est appelé qu'en zone grise, à température 0. Le déroulement pour une transaction est le suivant :
 
-1. **Déclaration des outils.** Le LLM reçoit, par l'API `/api/chat` d'Ollama, la définition des deux outils. Le code Python des fonctions ne lui est jamais envoyé : la description joue le rôle de prompt technique. Les outils n'ont aucun paramètre : l'hôte les lie à la transaction en cours, de sorte que le LLM ne peut lire ni une autre transaction ni des données futures (principe du moindre privilège).
+1. **Déclaration des outils.** Le LLM reçoit, par l'API `/api/chat` d'Ollama, la définition des outils (deux lors des essais de la section 6.5 ; les quatre outils du serveur MCP depuis). Le code Python des fonctions ne lui est jamais envoyé : la description joue le rôle de prompt technique. Les outils n'ont aucun paramètre : l'hôte les lie à la transaction en cours, de sorte que le LLM ne peut lire ni une autre transaction ni des données futures (principe du moindre privilège).
 2. **Consultation des outils.** Au premier tour, le LLM décide s'il appelle des outils. L'hôte exécute les appels demandés et réinjecte les résultats dans l'historique de la conversation. Les outils ne sont proposés qu'une seule fois (`max_tool_rounds = 1`) ; si le modèle en redemande ensuite, il est invité à répondre.
 3. **Réponse finale contrainte.** Au tour suivant, sans outils, le format de la réponse est imposé à Ollama par un schéma JSON (une décision parmi `autoriser`, `verifier`, `bloquer` et une justification), puis validé par `lire_reponse_llm`. Si la version d'Ollama n'accepte pas de schéma, le code retombe sur un JSON simple.
 4. **Contrôle de cohérence.** La fonction `controler_decision` (`scripts/llm_guardrails.py`, membre A) compare la décision à la probabilité `p_arbitre` et aux seuils : en dessous du seuil bas, la décision attendue est `autoriser` ; à partir du seuil haut, `bloquer` ; entre les deux, `verifier`. Depuis le 18/12/2026, le contrôle est assoupli : une décision dont le coût espéré dépasse celui des règles de plus de 0,5 (marge d'une revue) ou qui contredit le sens des seuils est jugée absurde et refusée ; sinon elle est acceptée, avec l'écart `ecart_regles` enregistré. L'ancienne fonction stricte `verifier_coherence` est conservée. Les essais A, B et C ci-dessous ont utilisé le contrôle strict ; le protocole H3 (section 6.8) utilise le contrôle assoupli.
@@ -296,6 +296,8 @@ Les 6 séquences sont : `voisinage_destinataire` seul (8 transactions), `histori
 
 **Limites.** L'essai mesure la validité et la diversité des plans, pas la qualité des décisions : le plan ne décide pas, et le planificateur n'est pas branché dans le workflow `90_workflow_langgraph.py`. Un seul modèle, un seul prompt, un seul run, 20 transactions : résultat non généralisable.
 
+Ces limites concernent ce planificateur d'outils. Le superviseur planificateur d'agents (section 5.8) est, lui, exécuté dans un graphe LangGraph et transmet les résultats d'une étape à la suivante.
+
 ### 5.6. Topologie superviseur (tâche 10)
 
 Une seconde topologie, dite superviseur, a été testée (chapitre 5, tâche 10 ; `scripts/superviseur.py`). Deux agents LLM spécialisés traitent la même transaction : l'agent comportemental (outil `historique_emetteur`) et l'agent graphe (outil `voisinage_destinataire`). Chaque agent a son propre prompt, son propre outil et un contexte étanche : il ne voit pas l'avis de l'autre. L'arbitre joue ensuite le superviseur : il reçoit les deux avis avec leurs justifications, le risque calibré, les raisons et la décision des règles, puis décide avec le contrôle assoupli, une relance et un repli sur les règles. Le module est couvert par 13 tests à faux LLM (`scripts/test_superviseur.py`).
@@ -328,6 +330,39 @@ Le script `scripts/165_courbe_tokens.py` lit les traces JSONL du workflow et cal
 
 - **Lecture.** Le tour 1, qui choisit les outils, génère en moyenne 260 jetons de sortie. 97 transactions sur 100 font un tour 2 : le prompt grossit (592 jetons d'entrée) et la sortie tombe à 50 jetons, car le tour 2 ne fait plus que rendre la décision finale. 3 transactions s'arrêtent au tour 1.
 - **Limites.** Une seule trace (protocole H3), un seul modèle ; la figure `results/tokens_par_tour.png` n'a pas été tracée (matplotlib absent sur le poste de calcul).
+
+### 5.8. Superviseur planificateur et système multi-agents
+
+**Rôles.** Le superviseur produit un plan JSON des agents à solliciter, puis conclut. Trois agents spécialisés ont chacun leur prompt et un seul outil MCP : l'agent comportemental (`historique_emetteur`), l'agent graphe (`voisinage_destinataire`) et l'agent évaluateur de risque (`risque_calibre`). L'hôte exécute les étapes dans l'ordre du plan et transmet à l'étape suivante l'avis et la justification des étapes précédentes.
+
+**Choix de topologie.**
+
+| Topologie | Intérêt | Limite dans notre cas |
+|---|---|---|
+| Linéaire | simple et prévisible | ordre fixe, ne s'adapte pas à la demande |
+| Superviseur (retenue) | plan adapté, contrôle central, traçabilité | appels LLM supplémentaires |
+| Hiérarchie profonde | découpe les tâches volumineuses | inutile avec trois agents |
+| Tous-à-tous | échanges libres | coût et comportement difficiles à borner |
+
+**Garde-fous.** Contrat Pydantic et contrôle métier du plan, une relance du plan, une relance d'un agent non ancré, trois tours au plus, budget de 8000 jetons, arrêt à la première étape en échec avec repli sur les règles. Toute proposition « bloquer » ou « autoriser » exige une validation humaine.
+
+**Résultats** (30 transactions de la zone grise du test, qwen2.5:3b, CPU, un run).
+
+| Mesure | Règles | Ancien superviseur | Superviseur planificateur |
+|---|---|---|---|
+| Coût sur l'échantillon | 14,5 | 15,0 | 15,0 |
+| Latence moyenne par transaction | non mesurée | 65 s | 132 s |
+| Jetons moyens par transaction | 0 | 1987 | 3013 |
+
+- 28 plans sur 30 sont conformes, dont 17 au premier essai. Les 2 refus portent sur la même formulation de demande « destinataire ».
+- 49 étapes exécutées, 48 avis valides, 45 ancrés dans un fait de l'outil, 16 relances d'agent (graphe 8, comportement 7, évaluateur 1).
+- 44 avis valides sur 48 sont « incertain ».
+- Le superviseur propose « vérifier » dans les 30 cas. Aucune validation humaine n'a été demandée avec le modèle réel.
+- Le mécanisme de validation a été testé avec un LLM simulé (transaction 6301227, « bloquer » approuvé au clavier). Ce test ne dit rien du comportement du modèle.
+
+**Conclusion.** Le système adapte les agents sollicités à la demande, mais n'améliore pas la décision sur cet échantillon et coûte plus de temps et de jetons que l'ancien superviseur.
+
+**Limites.** Les 30 transactions avaient déjà été observées. Les 10 formulations du run sont celles qui ont servi à la mise au point ; la mesure sur formulations nouvelles est dans le rapport du membre A. Le message de relance indique au modèle quels agents ajouter ou retirer. Le superviseur ne peut pas redemander une analyse à un agent : seule une relance locale existe. La validation « en attente » est un statut, sans file de revue persistante.
 
 ## 6. Expérimentation avec un modèle de langage
 
@@ -408,7 +443,7 @@ Autres mesures de l'essai C :
 - Latence moyenne : 53 secondes par transaction, contre 131 à 333 secondes dans l'essai B. Une extrapolation à toute la zone grise du test (3 580 transactions) donne environ 53 heures.
 - Une transaction a nécessité une relance. Elle s'est terminée par une réponse cohérente, puisqu'aucun repli n'a eu lieu. C'est le seul cas observé du mécanisme de réflexion avec rétroaction externe : il montre que le mécanisme fonctionne mais ne permet aucune conclusion statistique.
 
-**Usage des outils.** Les 30 transactions ont comporté au moins un appel d'outil. Le LLM n'a pas appelé systématiquement les deux outils :
+**Usage des outils.** Les 30 transactions ont comporté au moins un appel d'outil. Deux outils étaient alors proposés au LLM ; il ne les a pas appelés systématiquement :
 
 | Outils appelés par le LLM | Transactions |
 |---|---:|
@@ -478,7 +513,7 @@ Le journal contient notamment :
 - La cohérence de la réponse du LLM et le message d'erreur éventuel.
 - Le nombre de tours, la latence cumulée des appels au LLM, la liste des outils appelés (`outils_appeles`), l'indicateur de relance (`llm_relance`) et le détail des appels d'outils avec leurs résultats (`llm_outils_json`).
 
-Ces informations sont conservées dans le tableau de décisions (Parquet) et dans une trace au format JSON Lines (`scripts/trace_jsonl.py`) à raison d'une ligne par transaction, avec un horodatage. Les traces des essais de la section 6 sont `results/traces_outils_sans_sugg.jsonl` (essai B), `results/traces_outils_v2.jsonl` (essai C) et `results/traces_protocole_H3_llm.jsonl` (essai D) ; celle de la topologie superviseur (section 5.6) est `results/traces_topologie_superviseur.jsonl`. Cette journalisation facilite l'analyse des résultats, la vérification des décisions (par exemple la lecture des appels d'outils d'une transaction mal expliquée) et la préparation de la démonstration.
+Ces informations sont conservées dans le tableau de décisions (Parquet) et dans une trace au format JSON Lines (`scripts/trace_jsonl.py`) à raison d'une ligne par transaction, avec un horodatage. Les traces des essais de la section 6 sont `results/traces_outils_sans_sugg.jsonl` (essai B), `results/traces_outils_v2.jsonl` (essai C) et `results/traces_protocole_H3_llm.jsonl` (essai D) ; celle de la topologie superviseur (section 5.6) est `results/traces_topologie_superviseur.jsonl` et celle du superviseur planificateur (section 5.8) est `results/traces_workflow_planifie.jsonl`. Cette journalisation facilite l'analyse des résultats, la vérification des décisions (par exemple la lecture des appels d'outils d'une transaction mal expliquée) et la préparation de la démonstration.
 
 Les labels de fraude ne sont pas utilisés par les nœuds de décision du workflow ; ils sont réservés à l'évaluation finale.
 
@@ -547,10 +582,11 @@ Le coût d'une revue humaine (0,5) est une hypothèse du projet, et la revue est
 | Planificateur (chapitre 5) | Un appel LLM par transaction produit un plan JSON validé par Pydantic (une relance), exécuté par l'hôte via MCP ; 4 outils MCP ; arrêt à la première étape en échec, pas de chaînage de données entre étapes (outils limités à `transaction_id`) ; essai sur 20 transactions (section 5.5) |
 | Topologie superviseur (chapitre 5, tâche 10) | Deux agents LLM spécialisés (prompt, outil et contexte propres) et un superviseur qui reçoit les deux avis ; 13 tests ; essai sur 30 transactions : 30/30 réponses valides, 0 repli, coût 15,0 contre 14,5 pour les règles (section 5.6) |
 | Courbe des jetons par tour (chapitre 5, tâche 11) | `scripts/165_courbe_tokens.py` ; traces du protocole H3 (100 transactions) : tour 1 = 100 appels, 784 jetons moyens ; tour 2 = 97 appels, 642 jetons moyens (section 5.7) |
+| Superviseur planificateur (chapitre 5) | Plan JSON sur trois agents, exécution étape par étape, validation humaine ; 28/30 plans conformes, coût 15,0 contre 14,5 pour les règles (section 5.8) |
 
 ## 10. Conclusion
 
-La partie B a permis de développer les composants liés à l'analyse transactionnelle par graphe, à l'orchestration du workflow et à la prise de décision dans les situations ambiguës. Les analyses comportementale et graphe sont deux composants Python spécialisés ; elles ne sont pas deux LLM autonomes.
+La partie B a permis de développer les composants liés à l'analyse transactionnelle par graphe, à l'orchestration du workflow et à la prise de décision dans les situations ambiguës. Les analyses comportementale et graphe sont deux composants Python spécialisés ; dans le workflow principal, elles ne sont pas des agents LLM.
 
 Réponses aux hypothèses de départ :
 
@@ -558,6 +594,6 @@ Réponses aux hypothèses de départ :
 - **H2, confirmée très faiblement et de façon fragile.** À la valeur de référence, l'arbitre à règles réduit le coût global de 0,7 % par rapport à « tout vérifier » (7 535 contre 7 585). Le résultat dépend du coût d'une revue et de la version du risque calibré, et l'essentiel du coût (5 780 unités) vient de fraudes autorisées en zone claire, hors de portée de l'arbitre.
 - **H3, non confirmée.** Sans outils, le LLM testé répond « vérifier » dans 100 % des cas sur 100 transactions (coût 50 contre 49). Avec la boucle d'outils stricte, il reproduit les règles à 100 % sur 30 transactions. Avec le protocole H3 (100 transactions, outils MCP, contrôle assoupli, même échantillon que 6.2), il diverge 2 fois des règles, sans décision absurde, mais avec un coût de 50,0 contre 49,0 (écart +1,0 ; IC 95 % [+0,0 ; +2,0]). Cet IC repose sur 2 divergences et 6 blocs : pas de preuve statistique solide. Les règles n'autorisant aucune des 100 transactions, le coût est presque uniquement du coût de revue : H3 ne pouvait pas être gagnée sur cet échantillon. Dans tous les cas, il n'améliore pas les décisions des règles, à un coût en temps élevé.
 
-LangGraph organise les différentes étapes du traitement, depuis les analyses parallèles jusqu'à la décision et à la journalisation, avec un repli sur les règles si le LLM échoue. Le flux est fixé par le code : le système est à faible autonomie. Dans son mode agentique optionnel, les outils sont servis par un serveur MCP et le LLM choisit s'il les consulte, dans une boucle bornée avec une relance unique et un repli sur les règles. Dans la variante planificatrice (section 5.5), un seul appel LLM produit un plan d'outils valide (20/20 sur 20 transactions), que l'hôte exécute ensuite sans appel LLM par étape ; la qualité des décisions n'est pas mesurée. Une topologie superviseur (section 5.6) a aussi été testée sur 30 transactions : les agents et le superviseur répondent sans repli (30/30), mais le superviseur choisit toujours `verifier` et ne bat pas les règles (15,0 contre 14,5).
+LangGraph organise les différentes étapes du traitement, depuis les analyses parallèles jusqu'à la décision et à la journalisation, avec un repli sur les règles si le LLM échoue. Le flux est fixé par le code : le système est à faible autonomie. Dans son mode agentique optionnel, les outils sont servis par un serveur MCP et le LLM choisit s'il les consulte, dans une boucle bornée avec une relance unique et un repli sur les règles. Dans la variante planificatrice (section 5.5), un seul appel LLM produit un plan d'outils valide (20/20 sur 20 transactions), que l'hôte exécute ensuite sans appel LLM par étape ; la qualité des décisions n'est pas mesurée. Une topologie superviseur (section 5.6) a aussi été testée sur 30 transactions : les agents et le superviseur répondent sans repli (30/30), mais le superviseur choisit toujours `verifier` et ne bat pas les règles (15,0 contre 14,5). Enfin, un superviseur planificateur (section 5.8) adapte les agents sollicités à la demande (28 plans conformes sur 30), sans améliorer la décision (15,0 contre 14,5) et à un coût en temps plus élevé.
 
 Ces résultats montrent l'intérêt d'une architecture multi-signaux pour la détection, tout en soulignant que le gain décisionnel obtenu reste limité et sensible à la dérive. Les principales pistes d'amélioration sont le recalibrage des seuils sous dérive, l'évaluation d'autres modèles de langage et le test sur un jeu de données dont le graphe est plus riche.

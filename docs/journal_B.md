@@ -1,7 +1,7 @@
 # Journal de bord, membre B (système : graphe, score_graphe, partie agentique)
 
 Projet 35 : détection de fraude transactionnelle multi-signaux.
-Dernière mise à jour : 19/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire. La boucle d'outils du LLM (mode agentique `--llm ollama_outils`) et ses essais figurent en section 4.12. Le serveur MCP, le contrôle de cohérence assoupli et le protocole H3 (run sur 100 transactions, analyse par bootstrap par blocs) figurent en section 4.13. La topologie superviseur (tâche 10) et son essai sur 30 transactions figurent en section 4.15.
+Dernière mise à jour : 26/12/2026. Scripts 10 à 50 exécutés les 22 et 23/11/2026 ; script 60 inchangé (il entraîne ses propres modèles) ; scripts 70 à 95 relancés avec les seuils dérivés des coûts (`seuil_bas` = c_rev / c_FN = 0,025, `seuil_haut` = 0,5, clé `c_rev` ajoutée à `seuils.json` par le membre A). `risque_calibre.parquet` (version 2, agent comportemental corrigé par le membre A) n'a pas changé. Le vrai LLM (qwen2.5:3b via Ollama) a été évalué le 07/12/2026 sur 100 transactions de la zone grise (section 4.10). Les sections 4.6 à 4.8 et 4.10 contiennent les chiffres actuels ; les versions précédentes ne figurent qu'en 4.9, pour mémoire. La boucle d'outils du LLM (mode agentique `--llm ollama_outils`) et ses essais figurent en section 4.12. Le serveur MCP, le contrôle de cohérence assoupli et le protocole H3 (run sur 100 transactions, analyse par bootstrap par blocs) figurent en section 4.13. La topologie superviseur (tâche 10) et son essai sur 30 transactions figurent en section 4.15. Le superviseur planificateur (chapitre 5) et son run de 30 transactions figurent en section 4.17.
 Ce journal sert de base à la section « architecture, graphe, partie agentique, limites » du rapport.
 
 ## 1. Environnement utilisé
@@ -53,7 +53,6 @@ Ce journal sert de base à la section « architecture, graphe, partie agentique,
 | Script 90 `--llm ollama_outils --n 30 --sans-suggestion` (version 1 de la boucle) | 9 réponses valides, 21 replis ; voir section 4.12 |
 | Script 90 `--llm ollama_outils --n 5 --sans-suggestion` (après corrections) | 5 réponses valides, 5 transactions avec appel d'outil, 0 repli ; 382 s |
 | Script 90 `--llm ollama_outils --n 30 --sans-suggestion` (version 2 de la boucle) | 30 réponses valides, 0 repli, 1 relance ; voir section 4.12 |
-python scripts/90_workflow_langgraph.py --llm ollama_outils --n 5 --sans-suggestion --sortie data/test_tache7.parquet --trace-jsonl results/test_tache7.jsonl   # tâche 7, environ 7 min (Ollama doit tourner)
 | Script 100 sur l'essai de la version 2 (`--nom llm_outils_v2`) | Exécuté : accord avec les règles 100 %, coût 14,5 contre 14,5 |
 | Script 130 : gabarit de grille 0/1 des justifications (règles et LLM, mêmes 30 transactions) | Gabarit généré (60 justifications), puis noté (`results/grille_justifications_outils_v2_note.csv`) ; moyennes en section 6.6 du rapport |
 | `scripts/test_serveur_mcp.py` : serveur MCP stdio (outils, ressources, prompt) sur données synthétiques, puis sur données réelles chez l'utilisateur (4 outils ; id lu dans `risque_calibre.parquet`, corrigé le 19/12/2026) | OK (`OK : serveur MCP (tools/list, resources, prompt), outils sur données réelles`) |
@@ -61,6 +60,7 @@ python scripts/90_workflow_langgraph.py --llm ollama_outils --n 5 --sans-suggest
 | Script 150 : essai réel du planificateur, 20 transactions de la zone grise (`qwen2.5:3b`, `--sans-suggestion`) | 20/20 plans valides, 0 relance, 6 séquences d'outils distinctes, 468 jetons entrée / 98 sortie, 22,7 s par transaction (471 s) ; voir section 4.14 |
 | `scripts/test_superviseur.py` : 13 tests à faux LLM de la topologie superviseur (agents, superviseur, relance, repli) | OK : `13 tests topologie superviseur` (poste de l'utilisateur, 19/12/2026) |
 | Script 170 : topologie superviseur sur 30 transactions de la zone grise (`qwen2.5:3b`, `--sans-suggestion`) | 30/30 réponses valides pour chaque agent et pour le superviseur, 0 repli ; voir section 4.15 |
+| `scripts/test_plan_agents.py` | 19 tests OK |
 | `scripts/test_arbitre_agentique.py` : 18 tests avec faux LLM (10 de la première version + 4 anciens + écart acceptable, décision absurde, seuils, jetons par tour) | 18 tests passent (poste de l'utilisateur et environnement de l'agent) |
 | Script 90 `--llm faux --n 5` après ajout des champs | 5 réponses valides, 0 divergence, 0 absurde, coût 2,5 / 2,5 ; ligne « Écarts acceptés » affichée |
 | Script 90 `--llm ollama_outils --n 3 --sans-suggestion` (nouveaux champs) | 3 réponses valides, 3 avec outil, 2,00 tours, 0 repli, 0 absurde, 1 111 jetons entrée / 332 sortie ; 218 s |
@@ -360,6 +360,13 @@ Séquences d'outils : `voisinage_destinataire` seul 8 ; `historique_emetteur` se
 - **Lecture.** Le tour 1 est l'appel qui choisit les outils : il produit en moyenne 260 jetons de sortie. 97 transactions sur 100 font un tour 2 : le prompt grossit (592 jetons d'entrée, environ +68) et la sortie tombe à 50 jetons, car le tour 2 ne fait plus que rendre la décision finale. 3 transactions s'arrêtent au tour 1.
 - **Réserve.** Une seule trace (protocole H3), un seul modèle ; la figure n'a pas pu être tracée sur le poste de calcul (matplotlib absent), seul le CSV est produit.
 
+### 4.17. Chapitre 5 : superviseur planificateur
+
+- Scripts : `plan_agents.py`, `190_workflow_planifie.py`, `191_eval_demandes.py`, `diag_plan.py`, `test_plan_agents.py` (19 tests).
+- Run de 30 transactions : 4007 s au total. Sorties : `data/decisions_workflow_planifie.parquet`, `results/traces_workflow_planifie.jsonl`.
+- Démo avec LLM simulé : `data/demo_hitl.parquet`, `results/demo_hitl.jsonl`.
+- Prévoir environ 67 minutes pour le run complet sur ce PC (et non 45).
+
 ## 5. Constats confirmés
 
 - [x] Les fraudes visent surtout des comptes neufs.
@@ -476,6 +483,7 @@ Précision de méthode : ce diagnostic utilise le graphe complet, donc le futur.
 
 ```powershell
 pip install -r requirements.txt
+git lfs pull
 python scripts/10_features_destinataire.py
 python scripts/20_score_graphe_oof.py
 python scripts/30_diagnostic_signal.py --ablation
@@ -501,6 +509,10 @@ python scripts/165_courbe_tokens.py results/traces_protocole_H3_llm.jsonl   # co
 python scripts/90_workflow_langgraph.py --llm aucun --n 100 --sortie data/decisions_protocole_H3_regles.parquet --trace-jsonl results/traces_protocole_H3_regles.jsonl
 python scripts/90_workflow_langgraph.py --llm ollama_outils --n 100 --sans-suggestion --sortie data/decisions_protocole_H3_llm.parquet --trace-jsonl results/traces_protocole_H3_llm.jsonl   # protocole H3, environ 1 h 45 (Ollama doit tourner)
 python scripts/140_analyse_protocole_h3.py   # bootstrap par blocs de 24 steps, 2 000 tirages
+python scripts/90_workflow_langgraph.py --llm ollama_outils --n 5 --sans-suggestion --sortie data/test_tache7.parquet --trace-jsonl results/test_tache7.jsonl   # tâche 7, environ 7 min (Ollama doit tourner)
+python scripts/test_plan_agents.py                              # 19 tests
+python scripts/190_workflow_planifie.py --llm faux --n 20       # plomberie, sans Ollama
+python scripts/190_workflow_planifie.py --n 30                  # Ollama, environ 67 min
 python -m streamlit run app_streamlit.py     # tableau de bord Streamlit
 python scripts/110_dashboard_html.py        # version HTML de secours : ouvrir results/dashboard_fraude.html
 python demo_membre_B.py                      # démonstration en console
