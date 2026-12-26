@@ -92,3 +92,24 @@ Le même juge compare les justifications des règles et du LLM par paires, en ch
 ## Choix de ne pas implémenter Code as Action
 
 Le registre de l'agent contient quatre outils fixes qui ne prennent que `transaction_id` : il n'y a pas d'explosion d'outils à résoudre. Les actions (vérifier, bloquer) sont des opérations métier à effet de bord, qui relèvent du plan JSON auditable et validable (chapitre 5, « Plan JSON ou plan en code ? »). Exécuter du code généré aurait exigé une sandbox isolée (conteneur Docker ou micro-VM) ; `exec()` n'en est pas une (chapitre 3). Les analyses de ce journal sont des scripts écrits et relus par nous, pas du code généré par le LLM.
+
+## Planification multi-agents : le plan respecte-t-il la demande ? (scripts 190 et 191)
+
+**Mécanisme** (`scripts/plan_agents.py`, `scripts/190_workflow_planifie.py`). Le superviseur (LLM) produit un plan JSON `{step, description, agent, args}` sur un registre de trois agents spécialisés (`comportement`, `graphe`, `evaluateur`, un outil MCP chacun), validé par Pydantic (agent inconnu, étape en double, argument interdit, numérotation). Un contrôle métier déterministe vérifie que le plan respecte la demande de l'analyste (agent obligatoire absent, agent non autorisé) ; en cas d'écart, l'erreur est renvoyée au LLM pour une relance. Les étapes s'exécutent en boucle dans LangGraph, la sortie de l'étape k est transmise à l'étape k+1, et l'exécution s'arrête à la première étape en échec ; un contrôle d'ancrage déterministe exige que la justification d'un agent cite un fait du résultat de son outil. Le superviseur conclut, puis toute décision irréversible (bloquer, autoriser) attend une validation humaine : tant qu'elle manque, la décision effective reste « verifier ». Tests : `scripts/test_plan_agents.py` (19 tests, sans Ollama ni données).
+
+**Mesure** (`scripts/191_eval_demandes.py`, qwen2.5:3b, température 0). Dix demandes (5 types × 2 formulations) × 3 transactions de la zone grise, soit 30 plans par run ; seul le plan est généré.
+
+| Jeu de demandes | Message de relance | Valides et conformes en ≤ 1 essai | ≤ 2 essais | ≤ 3 essais |
+|---|---|---:|---:|---:|
+| Mise au point (10 premières phrases) | erreur seule | 19/30 (63 %) | 24/30 (80 %) | non mesuré |
+| Validation (10 nouvelles phrases) | erreur seule | 15/30 (50 %) | 22/30 (73 %) | 27/30 (90 %) |
+| Validation (10 nouvelles phrases) | consigne explicite | 15/30 (50 %) | 29/30 (97 %) | 29/30 (97 %) |
+
+Lecture :
+- **Aucun plan invalide au sens Pydantic** sur les 90 plans générés : le schéma JSON contraint la forme pendant la génération. Les seuls échecs sont des **omissions d'agent obligatoire** (jamais d'agent interdit) : « forme garantie, sens non garanti » (chapitre 3).
+- Le modèle respecte les restrictions (« seulement l'émetteur », « seulement le destinataire ») du premier coup, mais oublie des agents quand la demande en exige plusieurs et reste vague (« analyse complètement », « compare l'émetteur et le destinataire, puis explique le risque »).
+- **Diagnostic** (`scripts/diag_plan.py`) : avec le message d'erreur seul, le modèle renvoie à la 2e tentative exactement le même plan que la 1re (température 0) et ne corrige qu'à la 3e. Le message d'erreur a donc été remplacé par une consigne impérative construite par l'hôte (« Ajoute une étape pour chacun de ces agents manquants : … ; garde les étapes déjà correctes »).
+- **Validation** : le message explicite a été conçu après observation des échecs du premier jeu ; il est évalué sur un second jeu de 10 formulations jamais utilisées pendant la mise au point. Avec une seule relance, 29 plans sur 30 sont conformes (97 %), contre 22 sur 30 (73 %) avec le message d'erreur seul ; le message d'erreur seul n'atteint 90 % qu'avec une relance de plus. Il est retenu par défaut avec 2 tentatives.
+- **Un cas a régressé** : pour « Seul le destinataire m'intéresse ici… » sur la transaction 6296361, le message d'erreur seul réussissait à la 2e tentative et le message explicite échoue aux 3 (plan refusé, repli sur les règles). L'amélioration n'est donc pas uniforme.
+
+**Limites.** Les trois transactions d'une même phrase donnent presque le même plan (température 0) : l'échantillon effectif est d'environ 10 phrases par jeu, non 30. Un seul modèle, un seul run par configuration. Le premier essai passe de 63 % (jeu de mise au point) à 50 % (jeu de validation), un écart que cet effectif ne permet pas d'interpréter. Cette mesure porte sur la conformité du plan à la demande, pas sur la qualité de la décision finale, qui reste évaluée par le coût. [À COMPLÉTER : résultats du run du workflow complet `190_workflow_planifie.py` avec Ollama.]

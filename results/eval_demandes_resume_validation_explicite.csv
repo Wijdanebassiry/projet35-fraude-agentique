@@ -1,0 +1,6 @@
+﻿demande_cle,plans,valides_conformes,acceptes_1er_essai,sequences_distinctes,latence_moyenne_s,sequence_la_plus_frequente
+complet,6,6,0,2,34.08733333333333,"comportement,graphe"
+destinataire,6,5,5,2,20.413,graphe
+emetteur,6,6,6,1,12.538333333333334,comportement
+explication,6,6,3,2,23.599500000000003,"comportement,evaluateur"
+mixte,6,6,1,2,47.953833333333336,"comportement,graphe,evaluateur"

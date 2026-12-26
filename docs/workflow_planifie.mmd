@@ -1,0 +1,28 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	contexte(contexte)
+	planifier(planifier)
+	executer_etape(executer_etape)
+	repli_plan(repli_plan)
+	decision_finale(decision_finale)
+	confirmation_humaine(confirmation_humaine)
+	journal(journal)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> contexte;
+	confirmation_humaine --> journal;
+	contexte --> planifier;
+	decision_finale --> confirmation_humaine;
+	executer_etape -. &nbsp;decision&nbsp; .-> decision_finale;
+	planifier -. &nbsp;executer&nbsp; .-> executer_etape;
+	planifier -.-> repli_plan;
+	repli_plan --> confirmation_humaine;
+	journal --> __end__;
+	executer_etape -. &nbsp;etape&nbsp; .-> executer_etape;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

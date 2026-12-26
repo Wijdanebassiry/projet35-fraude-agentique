@@ -34,3 +34,15 @@ Rééchantillonnage i.i.d. des transactions : il ne tient pas compte de la déri
 | v2 (contexte enrichi) | absence d'invention | 6 | 0 | 1 | −0,03 |
 
 Cohérence et lisibilité : aucun défaut relevé par les humains ; le juge n'en signale aucun en v1 et une justification (aux quatre critères) en v2. Comparaison par paires dans les deux ordres : choix de la deuxième position dans les deux ordres pour 24 paires sur 30 (`results/juge_llm_accord*.csv`, `results/biais_position.csv`). La v2 a été réglée après lecture des désaccords de la v1, sur les mêmes lignes.
+
+
+
+## Planification multi-agents : conformité du plan à la demande (30 plans par ligne, qwen2.5:3b)
+
+| Jeu de demandes | Message de relance | ≤ 1 essai | ≤ 2 essais | ≤ 3 essais |
+|---|---|---:|---:|---:|
+| Mise au point (10 phrases) | erreur seule | 63 % | 80 % | — |
+| Validation (10 nouvelles phrases) | erreur seule | 50 % | 73 % | 90 % |
+| Validation (10 nouvelles phrases) | consigne explicite | 50 % | 97 % | 97 % |
+
+Plan « conforme » : valide au sens du schéma Pydantic et respectant les agents obligatoires et autorisés de la demande. Aucun plan invalide au sens du schéma sur les 90 plans. Un cas régresse avec le message explicite (transaction 6296361, demande « Seul le destinataire m'intéresse ici… ») (`results/eval_demandes*.csv`).
